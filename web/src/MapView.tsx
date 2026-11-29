@@ -52,10 +52,11 @@ const LEVEL_TOLERANCE = 0.5
 function priceScale(ranked: Ranked[]) {
   const prices = [...new Set(ranked.map((r) => r.best.rule.kwh))].sort((a, b) => a - b)
   // Each level is [min, max]; a level never spans more than LEVEL_TOLERANCE (no chaining).
+  // The cheapest price always has a level of its own, so the highlight marks only the true minimum.
   const levels: [number, number][] = []
   for (const p of prices) {
     const last = levels[levels.length - 1]
-    if (last && p - last[0] <= LEVEL_TOLERANCE + 1e-9) last[1] = p
+    if (last && levels.length > 1 && p - last[0] <= LEVEL_TOLERANCE + 1e-9) last[1] = p
     else levels.push([p, p])
   }
   const levelOf = (kwh: number) => levels.findIndex(([lo, hi]) => kwh >= lo && kwh <= hi)
