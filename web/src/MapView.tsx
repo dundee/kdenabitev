@@ -34,26 +34,46 @@ interface Props {
 }
 
 /**
- * rel = 0..1 position of the price between the cheapest and the most expensive site in the radius,
- * -1 = no price for the user or outside the radius.
+ * One clearly distinct colour per price level, starting from the cheapest; everything beyond
+ * the palette shares the last colour. The cheap end is what matters, so it gets the contrast.
  */
+const PALETTE = ['#047857', '#22c55e', '#a3e635', '#facc15', '#fb923c', '#ef4444', '#991b1b']
+const NO_PRICE = '#9ca3af'
+
+/** Prices within this many CZK of a level's cheapest price share the level (and colour). */
+const LEVEL_TOLERANCE = 0.5
+
+function priceScale(ranked: Ranked[]) {
+  const prices = [...new Set(ranked.map((r) => r.best.rule.kwh))].sort((a, b) => a - b)
+  // Each level is [min, max]; a level never spans more than LEVEL_TOLERANCE (no chaining).
+  const levels: [number, number][] = []
+  for (const p of prices) {
+    const last = levels[levels.length - 1]
+    if (last && p - last[0] <= LEVEL_TOLERANCE + 1e-9) last[1] = p
+    else levels.push([p, p])
+  }
+  const levelOf = (kwh: number) => levels.findIndex(([lo, hi]) => kwh >= lo && kwh <= hi)
+  const colorOf = (kwh: number) => PALETTE[Math.min(levelOf(kwh), PALETTE.length - 1)]
+  return { levels, levelOf, colorOf }
+}
+
+const fmtLevel = ([lo, hi]: [number, number]) => (lo === hi ? fmtKwh(lo) : `${fmtKwh(lo)}–${fmtKwh(hi)}`)
+
 function toGeoJSON(sites: Site[], ranked: Ranked[], selectedId?: string): FeatureCollection {
-  const prices = ranked.map((r) => r.best.rule.kwh)
-  const min = Math.min(...prices)
-  const span = Math.max(...prices) - min
+  const { levelOf, colorOf } = priceScale(ranked)
   const byId = new Map(ranked.map((r) => [r.site.id, r]))
   return {
     type: 'FeatureCollection',
     features: sites.map((s) => {
-      const r = byId.get(s.id)
-      const kwh = r?.best.rule.kwh
-      const rel = kwh === undefined ? -1 : span > 0 ? (kwh - min) / span : 0
+      const kwh = byId.get(s.id)?.best.rule.kwh
       return {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
         properties: {
           id: s.id,
-          rel,
+          priced: kwh === undefined ? 0 : 1,
+          best: kwh !== undefined && levelOf(kwh) === 0 ? 1 : 0,
+          color: kwh === undefined ? NO_PRICE : colorOf(kwh),
           label: kwh === undefined ? '' : fmtKwh(kwh),
           dc: s.conns.some((c) => c.k === 'DC') ? 1 : 0,
           sel: s.id === selectedId ? 1 : 0,
@@ -63,6 +83,33 @@ function toGeoJSON(sites: Site[], ranked: Ranked[], selectedId?: string): Featur
       }
     }),
   }
+}
+
+function Legend({ ranked }: { ranked: Ranked[] }) {
+  const { levels, colorOf } = priceScale(ranked)
+  if (!levels.length) return null
+  const last = PALETTE.length - 1
+  const shown = levels.slice(0, last)
+  const rest = levels.slice(last)
+  return (
+    <div className="legend">
+      <div className="legend-title">Kč/kWh v okruhu</div>
+      <div className="legend-items">
+        {shown.map((lv, i) => (
+          <span key={lv[0]} className={i === 0 ? 'legend-item best' : 'legend-item'}>
+            <i style={{ background: colorOf(lv[0]) }} />
+            {fmtLevel(lv)}
+          </span>
+        ))}
+        {rest.length > 0 && (
+          <span className="legend-item">
+            <i style={{ background: PALETTE[last] }} />
+            {fmtLevel([rest[0][0], rest[rest.length - 1][1]])}
+          </span>
+        )}
+      </div>
+    </div>
+  )
 }
 
 function circle(origin: LatLon, km: number): Feature {
@@ -156,35 +203,62 @@ export function MapView({
             ['linear'],
             ['zoom'],
             7,
-            ['case', ['<', ['get', 'rel'], 0], 2, 4],
+            ['case', ['==', ['get', 'best'], 1], 3.75, ['==', ['get', 'priced'], 1], 4, 2],
             14,
-            ['case', ['<', ['get', 'rel'], 0], 5, 9],
+            ['case', ['==', ['get', 'best'], 1], 7.5, ['==', ['get', 'priced'], 1], 8, 5],
           ],
-          'circle-color': [
+          'circle-color': ['get', 'color'],
+          'circle-opacity': ['case', ['==', ['get', 'priced'], 1], 1, 0.5],
+          'circle-stroke-width': [
             'case',
-            ['<', ['get', 'rel'], 0],
-            '#9ca3af',
-            ['interpolate', ['linear'], ['get', 'rel'], 0, '#16a34a', 0.5, '#eab308', 1, '#dc2626'],
+            ['==', ['get', 'sel'], 1],
+            3,
+            ['==', ['get', 'best'], 1],
+            2,
+            ['==', ['get', 'dc'], 1],
+            1.5,
+            0.5,
           ],
-          'circle-opacity': ['case', ['<', ['get', 'rel'], 0], 0.55, 0.95],
-          'circle-stroke-width': ['case', ['==', ['get', 'sel'], 1], 3, ['==', ['get', 'dc'], 1], 1.5, 0.5],
-          'circle-stroke-color': ['case', ['==', ['get', 'sel'], 1], '#1d4ed8', '#ffffff'],
+          'circle-stroke-color': [
+            'case',
+            ['==', ['get', 'sel'], 1],
+            '#1d4ed8',
+            ['==', ['get', 'best'], 1],
+            '#022c22',
+            '#ffffff',
+          ],
         },
       })
       m.addLayer({
         id: 'prices',
         type: 'symbol',
         source: 'sites',
-        minzoom: 12,
-        filter: ['!=', ['get', 'label'], ''],
+        minzoom: 10,
+        filter: ['all', ['!=', ['get', 'label'], ''], ['==', ['get', 'best'], 0]],
         layout: {
           'text-field': ['get', 'label'],
           'text-font': ['Noto Sans Bold'],
-          'text-size': 12,
-          'text-offset': [0, -1.3],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 10, 11, 14, 12],
+          'text-offset': ['interpolate', ['linear'], ['zoom'], 10, ['literal', [0, -0.9]], 14, ['literal', [0, -1.3]]],
           'symbol-sort-key': ['-', ['get', 'order']],
         },
         paint: { 'text-color': '#111827', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
+      })
+      // The cheapest price is labelled from a much lower zoom and always wins label collisions.
+      m.addLayer({
+        id: 'prices-best',
+        type: 'symbol',
+        source: 'sites',
+        minzoom: 8,
+        filter: ['==', ['get', 'best'], 1],
+        layout: {
+          'text-field': ['get', 'label'],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': 14,
+          'text-offset': ['interpolate', ['linear'], ['zoom'], 8, ['literal', [0, -0.9]], 14, ['literal', [0, -1.4]]],
+          // Placed before the regular price layer (it is above it), so it wins collisions without overlapping itself.
+        },
+        paint: { 'text-color': '#047857', 'text-halo-color': '#ffffff', 'text-halo-width': 2 },
       })
       m.on('click', 'sites', (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties?.id
@@ -232,5 +306,10 @@ export function MapView({
     else m.easeTo({ padding, duration: 300 })
   }, [selectedId, sites, detailOpen, wide])
 
-  return <div ref={el} className="map" />
+  return (
+    <div className="mapwrap">
+      <div ref={el} className="map" />
+      <Legend ranked={ranked} />
+    </div>
+  )
 }
