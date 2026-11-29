@@ -102,8 +102,8 @@ const fmtWhen = (d: Date) =>
 
 type Chip = 'when' | 'power' | 'radius'
 
-export function FilterChips(props: FilterProps & { onLocate: () => void }) {
-  const { s, when, onLocate } = props
+export function FilterChips(props: FilterProps & { onLocate: () => void; onSettings: () => void }) {
+  const { s, when, onLocate, onSettings } = props
   const [open, setOpen] = useState<Chip | null>(null)
   const root = useRef<HTMLDivElement>(null)
 
@@ -133,6 +133,9 @@ export function FilterChips(props: FilterProps & { onLocate: () => void }) {
         {chip('radius', `${s.radiusKm} km`)}
         <button className="chipbtn icon" onClick={onLocate} title="Moje poloha" aria-label="Moje poloha">
           📍
+        </button>
+        <button className="chipbtn icon" onClick={onSettings} title="Moje karty a nastavení" aria-label="Nastavení">
+          ⚙️
         </button>
       </div>
       {open && (

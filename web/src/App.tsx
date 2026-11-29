@@ -20,7 +20,8 @@ export default function App() {
   const [origin, setOrigin] = useState<LatLon>(() => loadOrigin(PRAGUE))
   const [recenter, setRecenter] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
-  const [tab, setTab] = useState<'results' | 'settings'>(() => (loadSettings().plans.length ? 'results' : 'settings'))
+  // Settings open by themselves on the first run, until the user picks some cards.
+  const [settingsOpen, setSettingsOpen] = useState(() => !loadSettings().plans.length)
   const [when, setWhen] = useState<Date | null>(null) // null = now
   const [now, setNow] = useState(() => new Date())
   const [iosHelp, setIosHelp] = useState(false)
@@ -46,21 +47,37 @@ export default function App() {
   useEffect(() => saveSettings(settings), [settings])
   useEffect(() => saveOrigin(origin), [origin])
 
-  // An open detail gets its own history entry, so the system back gesture (Android) closes it
-  // instead of leaving the app.
+  // An open overlay (station detail or settings) gets its own history entry, so the system back
+  // gesture (Android) closes it instead of leaving the app.
   useEffect(() => {
-    const onPop = () => setSelectedId(undefined)
+    if (settingsOpen) history.pushState({ kdenabit: 'overlay' }, '')
+    const onPop = () => {
+      setSelectedId(undefined)
+      setSettingsOpen(false)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const closeDetail = () => {
-    if (history.state?.kdenabit === 'detail')
-      history.back() // popstate clears the selection
-    else setSelectedId(undefined)
+  const closeOverlay = () => {
+    if (history.state?.kdenabit === 'overlay')
+      history.back() // popstate clears both
+    else {
+      setSelectedId(undefined)
+      setSettingsOpen(false)
+    }
+  }
+  const pushOverlay = () => {
+    if (!selectedId && !settingsOpen) history.pushState({ kdenabit: 'overlay' }, '')
+  }
+  const openSettings = () => {
+    pushOverlay()
+    setSelectedId(undefined)
+    setSettingsOpen(true)
   }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeDetail()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeOverlay()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
@@ -90,7 +107,8 @@ export default function App() {
 
   // On phones, a selected station needs room: lift a collapsed sheet to half height.
   const select = (id: string | undefined) => {
-    if (id && !selectedId) history.pushState({ kdenabit: 'detail' }, '')
+    if (id) pushOverlay()
+    setSettingsOpen(false)
     setSelectedId(id)
     if (id && !wide && sheet.pos === 'peek') sheet.setPos('half')
   }
@@ -100,7 +118,7 @@ export default function App() {
   // Map area hidden behind panels. On phones the map ends above the collapsed sheet (so its
   // attribution stays visible); anything the sheet covers beyond that counts as inset.
   const insets: Insets = wide
-    ? { top: 0, right: 0, bottom: 0, left: selected ? DETAIL_W : 0 }
+    ? { top: 0, right: 0, bottom: 0, left: selected || settingsOpen ? DETAIL_W : 0 }
     : { top: CHIPS_H, right: 0, bottom: Math.max(0, sheet.restingHeight - SHEET_PEEK), left: 0 }
 
   const filterProps = { s: settings, set, when, setWhen, now }
@@ -114,12 +132,21 @@ export default function App() {
     </button>
   )
 
+  const iosTip = iosHelp && (
+    <p className="tip install-help">
+      Na iPhonu klepněte v Safari na <b>Sdílet</b> (čtvereček se šipkou) a zvolte <b>Přidat na plochu</b>.{' '}
+      <button className="linkbtn" onClick={() => setIosHelp(false)}>
+        Zavřít
+      </button>
+    </p>
+  )
+
   return (
     <div
       className={`app ${sheet.dragging ? 'dragging' : ''}`}
       style={{ '--sheet-h': `${sheet.height}px`, '--peek-h': `${SHEET_PEEK}px` } as CSSProperties}
     >
-      {!wide && <FilterChips {...filterProps} onLocate={() => locate()} />}
+      {!wide && <FilterChips {...filterProps} onLocate={() => locate()} onSettings={openSettings} />}
       <aside className="panel">
         {handle}
         <header>
@@ -129,44 +156,28 @@ export default function App() {
             <button onClick={() => locate()} title="Použít moji polohu">
               📍 Moje poloha
             </button>
+            <button onClick={openSettings} title="Moje karty a nastavení" aria-label="Moje karty a nastavení">
+              ⚙️
+            </button>
           </div>
         </header>
-        {iosHelp && (
-          <p className="tip install-help">
-            Na iPhonu klepněte v Safari na <b>Sdílet</b> (čtvereček se šipkou) a zvolte <b>Přidat na plochu</b>.{' '}
-            <button className="linkbtn" onClick={() => setIosHelp(false)}>
-              Zavřít
-            </button>
-          </p>
-        )}
+        {wide && iosTip}
         {error && <p className="note">Nepodařilo se načíst data: {error}</p>}
         {!stations || !tariffs ? (
           !error && <p className="empty">Načítám nabíječky…</p>
         ) : (
           <>
-            <nav className="tabs">
-              <button className={tab === 'results' ? 'on' : ''} onClick={() => setTab('results')}>
-                Nejlevnější v okolí
-              </button>
-              <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>
-                Moje karty
-              </button>
-            </nav>
+            <div className="listhead">
+              Nejlevnější v okolí <span className="muted">· {ranked.length}</span>
+            </div>
             <div className="sheetbody">
-              {/* Both tabs stay mounted so the list keeps its scroll position. */}
-              <div hidden={tab !== 'results'}>
-                {wide && <Filters {...filterProps} />}
-                <p className="muted small hint">
-                  {wide
-                    ? 'Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.'
-                    : 'Výchozí bod přesunete podržením prstu na mapě.'}
-                </p>
-                <Results ranked={ranked} s={settings} t={t} selectedId={selectedId} onSelect={select} />
-              </div>
-              <div hidden={tab !== 'settings'}>
-                {!wide && installButton && <div className="mobile-install">{installButton}</div>}
-                <SettingsView s={settings} set={set} tariffs={tariffs} />
-              </div>
+              {wide && <Filters {...filterProps} />}
+              <p className="muted small hint">
+                {wide
+                  ? 'Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.'
+                  : 'Výchozí bod přesunete podržením prstu na mapě.'}
+              </p>
+              <Results ranked={ranked} s={settings} t={t} selectedId={selectedId} onSelect={select} />
               <footer className="muted small">
                 {stations.meta.count} lokalit · data {new Date(stations.meta.generated).toLocaleDateString('cs-CZ')} ·{' '}
                 {stations.meta.sources.join(' · ')}
@@ -178,7 +189,25 @@ export default function App() {
       {selected && tariffs && (
         <section className="detailpane">
           {handle}
-          <Detail key={selected.id} site={selected} tariffs={tariffs} s={settings} t={t} onClose={closeDetail} />
+          <Detail key={selected.id} site={selected} tariffs={tariffs} s={settings} t={t} onClose={closeOverlay} />
+        </section>
+      )}
+      {settingsOpen && tariffs && (
+        <section className="detailpane settingspane">
+          <div className="detail">
+            <div className="dhead">
+              <button className="back" onClick={closeOverlay} title="Zpět" aria-label="Zpět">
+                ←
+              </button>
+              <h2>Moje karty a nastavení</h2>
+              <button className="close" onClick={closeOverlay} title="Zavřít" aria-label="Zavřít">
+                ✕
+              </button>
+            </div>
+            {!wide && installButton && <div className="mobile-install">{installButton}</div>}
+            {!wide && iosTip}
+            <SettingsView s={settings} set={set} tariffs={tariffs} />
+          </div>
         </section>
       )}
       <MapView

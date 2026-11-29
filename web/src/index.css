@@ -53,12 +53,9 @@ h3 { font-size: 14px; margin: 16px 0 8px; }
 @keyframes slidein { from { transform: translateX(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .panel header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 1; }
-.panel header button, .seg button, .tabs button { border: 1px solid var(--line); background: var(--bg2); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.panel header button, .seg button { border: 1px solid var(--line); background: var(--bg2); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 .panel footer { margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--line); }
 
-.tabs { display: flex; gap: 0; padding: 8px 16px 0; }
-.tabs button { flex: 1; border-radius: 0; border-width: 0 0 2px; background: none; border-color: transparent; }
-.tabs button.on { border-color: var(--accent); font-weight: 600; }
 
 .filters { padding: 12px 16px 4px; display: flex; flex-direction: column; gap: 8px; }
 .lbl { width: 48px; color: var(--muted); font-size: 12px; }
@@ -119,6 +116,8 @@ input[type='range'] { width: 120px; }
 .tip { background: var(--bg2); padding: 8px 10px; border-radius: 8px; }
 
 .settings { padding: 0 16px 12px; }
+.settingspane .settings { padding: 0; }
+.listhead { padding: 10px 16px 6px; font-weight: 600; }
 .settings select { width: 100%; }
 .grid3, .grid2 { display: grid; gap: 8px; margin-top: 8px; }
 .grid3 { grid-template-columns: repeat(3, 1fr); }
@@ -161,7 +160,6 @@ input[type='range'] { width: 120px; }
   .sheetbody { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
   .detail { flex: 1; height: auto; padding-top: 0; }
   .panel header { display: none; }
-  .tabs { padding-top: 0; }
 
   .handle { display: block; flex: none; height: 26px; touch-action: none; cursor: grab; position: relative; }
   .handle::before {
@@ -180,6 +178,11 @@ input[type='range'] { width: 120px; }
   }
   .chipbtn.on { border-color: var(--accent); color: var(--accent); }
   .chipbtn.icon { padding: 0 11px; margin-left: auto; }
+  .chipbtn.icon + .chipbtn.icon { margin-left: 0; }
+  /* Settings cover the whole screen on phones. */
+  .settingspane { top: 0; height: auto; border-radius: 0; z-index: 6; box-shadow: none; padding-top: env(safe-area-inset-top); }
+  .settingspane .detail { padding-top: 12px; }
+  .listhead { padding-top: 0; }
   .chippop {
     pointer-events: auto; margin-top: 6px; padding: 10px; border-radius: 12px; background: var(--bg);
     box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
@@ -192,7 +195,7 @@ input[type='range'] { width: 120px; }
   .mobile-install button { width: 100%; min-height: 44px; border: 1px solid var(--line); background: var(--bg2); border-radius: 8px; cursor: pointer; }
 
   /* Bigger touch targets. */
-  .seg button, .tabs button { min-height: 40px; }
+  .seg button { min-height: 40px; }
   .seg button { padding: 6px 10px; }
   .check { padding: 7px 0; }
   .check input { width: 20px; height: 20px; }
