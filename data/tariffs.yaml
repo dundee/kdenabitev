@@ -7,11 +7,14 @@
 #
 # operators – provozovatelé stanic (CPO). `match` jsou regexy (case-insensitive)
 #             testované proti "CPO-ID|název provozovatele" z MPO a operator/brand/network z OSM.
-# plans     – způsoby placení (ad-hoc platba, aplikace/RFID, předplatné).
-#   rules   – první pravidlo, které sedí (provozovatel, AC/DC, výkon), vyhrává.
-#             operators: ["*"] = kdekoli v roamingu (except: kde ne).
-#             kwh = Kč/kWh, minute = Kč/min nabíjení, session = Kč za nabití,
+# plans     – způsoby placení: adhoc (bez registrace), app (registrace / karta), subscription (měsíční tarif).
+#   requires – podmínka pro získání plánu (např. odběr elektřiny od PRE), zobrazí se uživateli.
+#   rules   – první pravidlo, které sedí (provozovatel, AC/DC, výkon, čas), vyhrává
+#             → pravidla s `when` musí být PŘED obecným pravidlem.
+#             when.hours = "22:00-06:00" (čas v ČR, může přes půlnoc), when.days = [mo,tu,we,th,fr,sa,su]
+#             kwh = Kč/kWh (povinné), minute = Kč/min nabíjení, session = Kč za nabití,
 #             idleAfter/idle = poplatek za blokaci po N minutách (Kč/min).
+# Roamingové karty (Shell Recharge, Plugsurfing, Škoda Powerpass…) záměrně nejsou zahrnuty.
 
 updated: "2026-11-29"
 
@@ -63,48 +66,15 @@ operators:
     match: ['^OVA\|']
 
 plans:
-  # ---- Ad-hoc (platba kartou / web bez registrace) ----
+  # ======== PRE ========
   - id: adhoc-pre
-    name: PRE – platba bez registrace
+    name: Bez registrace
     provider: PRE
     kind: adhoc
     rules:
       - { operators: [pre], kind: AC, kwh: 11.9 }
       - { operators: [pre], kind: DC, kwh: 14.9 }
 
-  - id: adhoc-cez
-    name: ČEZ – platba bez registrace
-    provider: ČEZ
-    kind: adhoc
-    rules:
-      - { operators: [cez], kind: AC, kwh: 11.9 }
-      - { operators: [cez], kind: DC, kwh: 15.9 }
-
-  - id: adhoc-eon
-    name: E.ON – platba bez registrace
-    provider: E.ON
-    kind: adhoc
-    rules:
-      - { operators: [eon], kind: AC, kwh: 11.5 }
-      - { operators: [eon], kind: DC, minKw: 100, kwh: 16.9 }
-      - { operators: [eon], kind: DC, kwh: 15.5 }
-
-  - id: adhoc-ionity
-    name: IONITY – platba kartou
-    provider: IONITY
-    kind: adhoc
-    rules:
-      - { operators: [ionity], kwh: 17.9 }
-
-  - id: adhoc-tesla
-    name: Tesla – aplikace, bez členství (ne-Tesla vozy)
-    provider: Tesla
-    kind: adhoc
-    note: Pro majitele Tesly zvolte plán „Tesla – majitel“.
-    rules:
-      - { operators: [tesla], kwh: 13.5, idleAfter: 5, idle: 10 }
-
-  # ---- Aplikace / RFID provozovatelů ----
   - id: pre-app
     name: PREpoint – aplikace / karta
     provider: PRE
@@ -112,6 +82,24 @@ plans:
     rules:
       - { operators: [pre], kind: AC, kwh: 9.9 }
       - { operators: [pre], kind: DC, kwh: 12.9 }
+
+  - id: pre-customer
+    name: PREpoint – zákazník PRE
+    provider: PRE
+    kind: app
+    requires: Odběr elektřiny v domácnosti od PRE
+    rules:
+      - { operators: [pre], kind: AC, kwh: 8.9 }
+      - { operators: [pre], kind: DC, kwh: 11.4 }
+
+  # ======== ČEZ ========
+  - id: adhoc-cez
+    name: Bez registrace
+    provider: ČEZ
+    kind: adhoc
+    rules:
+      - { operators: [cez], kind: AC, kwh: 11.9 }
+      - { operators: [cez], kind: DC, kwh: 15.9 }
 
   - id: cez-app
     name: ČEZ Elektromobilita – aplikace
@@ -121,28 +109,97 @@ plans:
       - { operators: [cez], kind: AC, kwh: 9.9 }
       - { operators: [cez], kind: DC, kwh: 13.9 }
 
+  - id: cez-customer
+    name: ČEZ – zákazník ČEZ Prodej
+    provider: ČEZ
+    kind: app
+    requires: Odběr elektřiny v domácnosti od ČEZ
+    rules:
+      - { operators: [cez], kind: AC, kwh: 8.9 }
+      - { operators: [cez], kind: DC, kwh: 12.4 }
+
   - id: cez-sub
     name: ČEZ – měsíční tarif
     provider: ČEZ
     kind: subscription
     monthlyFee: 199
-    note: Ukázka předplatného – nižší cena za kWh za měsíční poplatek.
     rules:
       - { operators: [cez], kind: AC, kwh: 7.9 }
       - { operators: [cez], kind: DC, kwh: 10.9 }
+
+  # ======== E.ON ========
+  - id: adhoc-eon
+    name: Bez registrace
+    provider: E.ON
+    kind: adhoc
+    rules:
+      - { operators: [eon], kind: AC, kwh: 11.5 }
+      - { operators: [eon], kind: DC, kwh: 15.5 }
 
   - id: eon-app
     name: E.ON Drive – aplikace / karta
     provider: E.ON
     kind: app
     rules:
+      # Ukázka nočního pásma – ověřit, zda a kde E.ON noční ceny skutečně nabízí.
+      - { operators: [eon], kind: DC, when: { hours: "22:00-06:00" }, kwh: 9.9 }
+      - { operators: [eon], kind: AC, when: { hours: "22:00-06:00" }, kwh: 7.9 }
       - { operators: [eon], kind: AC, kwh: 9.5 }
       - { operators: [eon], kind: DC, minKw: 100, kwh: 13.9 }
       - { operators: [eon], kind: DC, kwh: 12.5 }
-      # E.ON karta funguje i u některých partnerů – zatím neověřeno, proto nezahrnuto.
 
+  # ======== Tesla ========
+  - id: tesla-nonowner
+    name: Aplikace Tesla, bez členství
+    provider: Tesla
+    kind: adhoc
+    note: Ceny Superchargerů se liší podle lokality a denní doby – zde zjednodušeno.
+    rules:
+      - { operators: [tesla], when: { hours: "16:00-20:00" }, kwh: 14.9, idleAfter: 5, idle: 10 }
+      - { operators: [tesla], when: { hours: "00:00-06:00" }, kwh: 10.9, idleAfter: 5, idle: 10 }
+      - { operators: [tesla], kwh: 12.9, idleAfter: 5, idle: 10 }
+
+  - id: tesla-membership
+    name: Členství Supercharger
+    provider: Tesla
+    kind: subscription
+    monthlyFee: 299
+    note: Ceny Superchargerů se liší podle lokality a denní doby – zde zjednodušeno.
+    rules:
+      - { operators: [tesla], when: { hours: "16:00-20:00" }, kwh: 11.5, idleAfter: 5, idle: 10 }
+      - { operators: [tesla], when: { hours: "00:00-06:00" }, kwh: 8.5, idleAfter: 5, idle: 10 }
+      - { operators: [tesla], kwh: 9.9, idleAfter: 5, idle: 10 }
+
+  - id: tesla-owner
+    name: Majitel Tesly
+    provider: Tesla
+    kind: app
+    requires: Vlastníte vůz Tesla
+    note: Ceny Superchargerů se liší podle lokality a denní doby – zde zjednodušeno.
+    rules:
+      - { operators: [tesla], when: { hours: "16:00-20:00" }, kwh: 11.5, idleAfter: 5, idle: 10 }
+      - { operators: [tesla], when: { hours: "00:00-06:00" }, kwh: 8.5, idleAfter: 5, idle: 10 }
+      - { operators: [tesla], kwh: 9.9, idleAfter: 5, idle: 10 }
+
+  # ======== IONITY ========
+  - id: adhoc-ionity
+    name: Bez registrace / aplikace IONITY
+    provider: IONITY
+    kind: adhoc
+    rules:
+      - { operators: [ionity], kwh: 17.9 }
+
+  - id: ionity-passport
+    name: IONITY Passport
+    provider: IONITY
+    kind: subscription
+    monthlyFee: 299
+    rules:
+      - { operators: [ionity], kwh: 10.9 }
+
+  # ======== Ostatní provozovatelé ========
   - id: tbr-app
-    name: Teplárny Brno – aplikace
+    name: Aplikace
     provider: Teplárny Brno
     kind: app
     rules:
@@ -174,64 +231,17 @@ plans:
       - { operators: [orlen], kind: DC, kwh: 13.9 }
 
   - id: chargee-app
-    name: Chargee – aplikace
+    name: Aplikace
     provider: Chargee
     kind: app
     rules:
       - { operators: [chargee], kind: AC, kwh: 10.9 }
       - { operators: [chargee], kind: DC, kwh: 13.9 }
 
-  - id: tesla-owner
-    name: Tesla – majitel
-    provider: Tesla
-    kind: app
-    rules:
-      - { operators: [tesla], kwh: 9.5, idleAfter: 5, idle: 10 }
-
-  - id: tesla-membership
-    name: Tesla – členství (ne-Tesla vozy)
-    provider: Tesla
-    kind: subscription
-    monthlyFee: 299
-    rules:
-      - { operators: [tesla], kwh: 10.5, idleAfter: 5, idle: 10 }
-
-  - id: ionity-passport
-    name: IONITY Passport (měsíční)
-    provider: IONITY
-    kind: subscription
-    monthlyFee: 299
-    rules:
-      - { operators: [ionity], kwh: 10.9 }
-
-  # ---- Roamingové karty (eMSP) – ceny se liší podle provozovatele ----
-  - id: shell-recharge
-    name: Shell Recharge – karta / aplikace
-    provider: Shell Recharge
-    kind: app
-    note: Roaming – ceny u jednotlivých provozovatelů se liší, zde zjednodušeno.
+  - id: shell-adhoc
+    name: Bez registrace (stanice Shell)
+    provider: Shell
+    kind: adhoc
     rules:
       - { operators: [shell], kind: AC, kwh: 11.9 }
       - { operators: [shell], kind: DC, kwh: 14.9 }
-      - { operators: [ionity], kwh: 18.9 }
-      - { operators: ["*"], except: [tesla, lidl], kind: AC, kwh: 12.9, session: 9 }
-      - { operators: ["*"], except: [tesla, lidl], kind: DC, kwh: 16.9, session: 9 }
-
-  - id: plugsurfing
-    name: Plugsurfing
-    provider: Plugsurfing
-    kind: app
-    note: Roaming – ceny u jednotlivých provozovatelů se liší, zde zjednodušeno.
-    rules:
-      - { operators: [ionity], kwh: 19.5 }
-      - { operators: ["*"], except: [tesla, lidl], kind: AC, kwh: 12.5, session: 12 }
-      - { operators: ["*"], except: [tesla, lidl], kind: DC, kwh: 16.5, session: 12 }
-
-  - id: electromaps
-    name: Electromaps
-    provider: Electromaps
-    kind: app
-    note: Roaming – ceny u jednotlivých provozovatelů se liší, zde zjednodušeno.
-    rules:
-      - { operators: ["*"], except: [tesla, lidl, ionity], kind: AC, kwh: 12.9 }
-      - { operators: ["*"], except: [tesla, lidl, ionity], kind: DC, kwh: 16.9 }

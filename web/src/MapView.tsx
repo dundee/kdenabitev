@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 // MapLibre v6 resolves its worker relative to its own module, which bundlers break; let Vite bundle and serve it.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { LatLon, Site } from './types'
-import type { Ranked } from './pricing'
+import { fmtKwh, type Ranked } from './pricing'
 
 setWorkerUrl(workerUrl)
 
@@ -22,18 +22,33 @@ interface Props {
   onOrigin: (p: LatLon) => void
 }
 
-/** Marker class: 0 = top 3, 1 = top 10, 2 = ranked, 3 = no price for user / out of radius. */
+/**
+ * rel = 0..1 position of the price between the cheapest and the most expensive site in the radius,
+ * -1 = no price for the user or outside the radius.
+ */
 function toGeoJSON(sites: Site[], ranked: Ranked[], selectedId?: string): FeatureCollection {
-  const rank = new Map(ranked.map((r, i) => [r.site.id, i]))
+  const prices = ranked.map((r) => r.best.rule.kwh)
+  const min = Math.min(...prices)
+  const span = Math.max(...prices) - min
+  const byId = new Map(ranked.map((r) => [r.site.id, r]))
   return {
     type: 'FeatureCollection',
     features: sites.map((s) => {
-      const i = rank.get(s.id)
-      const cls = i === undefined ? 3 : i < 3 ? 0 : i < 10 ? 1 : 2
+      const r = byId.get(s.id)
+      const kwh = r?.best.rule.kwh
+      const rel = kwh === undefined ? -1 : span > 0 ? (kwh - min) / span : 0
       return {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-        properties: { id: s.id, cls, dc: s.conns.some((c) => c.k === 'DC') ? 1 : 0, sel: s.id === selectedId ? 1 : 0 },
+        properties: {
+          id: s.id,
+          rel,
+          label: kwh === undefined ? '' : fmtKwh(kwh),
+          dc: s.conns.some((c) => c.k === 'DC') ? 1 : 0,
+          sel: s.id === selectedId ? 1 : 0,
+          // Draw cheaper markers on top.
+          order: kwh === undefined ? 0 : 1000 - kwh * 10,
+        },
       }
     }),
   }
@@ -90,13 +105,34 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
         id: 'sites',
         type: 'circle',
         source: 'sites',
+        layout: { 'circle-sort-key': ['get', 'order'] },
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, ['match', ['get', 'cls'], 0, 5, 1, 4, 2, 3, 2], 14, ['match', ['get', 'cls'], 0, 11, 1, 9, 2, 7, 5]],
-          'circle-color': ['match', ['get', 'cls'], 0, '#16a34a', 1, '#65a30d', 2, '#ca8a04', '#9ca3af'],
-          'circle-opacity': ['match', ['get', 'cls'], 3, 0.55, 0.95],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, ['case', ['<', ['get', 'rel'], 0], 2, 4], 14, ['case', ['<', ['get', 'rel'], 0], 5, 9]],
+          'circle-color': [
+            'case',
+            ['<', ['get', 'rel'], 0],
+            '#9ca3af',
+            ['interpolate', ['linear'], ['get', 'rel'], 0, '#16a34a', 0.5, '#eab308', 1, '#dc2626'],
+          ],
+          'circle-opacity': ['case', ['<', ['get', 'rel'], 0], 0.55, 0.95],
           'circle-stroke-width': ['case', ['==', ['get', 'sel'], 1], 3, ['==', ['get', 'dc'], 1], 1.5, 0.5],
           'circle-stroke-color': ['case', ['==', ['get', 'sel'], 1], '#1d4ed8', '#ffffff'],
         },
+      })
+      m.addLayer({
+        id: 'prices',
+        type: 'symbol',
+        source: 'sites',
+        minzoom: 12,
+        filter: ['!=', ['get', 'label'], ''],
+        layout: {
+          'text-field': ['get', 'label'],
+          'text-font': ['Noto Sans Bold'],
+          'text-size': 12,
+          'text-offset': [0, -1.3],
+          'symbol-sort-key': ['-', ['get', 'order']],
+        },
+        paint: { 'text-color': '#111827', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       })
       m.on('click', 'sites', (e: MapLayerMouseEvent) => {
         const id = e.features?.[0]?.properties?.id

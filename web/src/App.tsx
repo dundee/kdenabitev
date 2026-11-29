@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { LatLon, Settings, StationsFile, Tariffs } from './types'
 import { loadSettings, saveSettings } from './settings'
-import { rankSites } from './pricing'
+import { localTime, rankSites } from './pricing'
 import { MapView } from './MapView'
-import { Detail, ModeBar, Results, SettingsView } from './Panel'
+import { Detail, Filters, Results, SettingsView } from './Panel'
 
 const PRAGUE: LatLon = { lat: 50.0755, lon: 14.4378 }
 
@@ -16,6 +16,8 @@ export default function App() {
   const [recenter, setRecenter] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
   const [tab, setTab] = useState<'results' | 'settings'>(() => (loadSettings().plans.length ? 'results' : 'settings'))
+  const [when, setWhen] = useState<Date | null>(null) // null = now
+  const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
     Promise.all([
@@ -29,13 +31,20 @@ export default function App() {
       .catch((e) => setError(String(e)))
   }, [])
 
+  // Keep "now" fresh so time-of-day prices switch over without reload.
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+
   useEffect(() => saveSettings(settings), [settings])
 
   const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }))
+  const t = useMemo(() => localTime(when ?? now), [when, now])
 
   const ranked = useMemo(
-    () => (stations && tariffs ? rankSites(stations.sites, tariffs, settings, origin) : []),
-    [stations, tariffs, settings, origin],
+    () => (stations && tariffs ? rankSites(stations.sites, tariffs, settings, origin, t) : []),
+    [stations, tariffs, settings, origin, t],
   )
 
   const locate = () =>
@@ -62,21 +71,23 @@ export default function App() {
         {!stations || !tariffs ? (
           !error && <p className="empty">Načítám nabíječky…</p>
         ) : selected ? (
-          <Detail site={selected} tariffs={tariffs} s={settings} onClose={() => setSelectedId(undefined)} />
+          <Detail site={selected} tariffs={tariffs} s={settings} t={t} onClose={() => setSelectedId(undefined)} />
         ) : (
           <>
             <nav className="tabs">
               <button className={tab === 'results' ? 'on' : ''} onClick={() => setTab('results')}>
-                Doporučení
+                Nejlevnější v okolí
               </button>
               <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>
-                Auto a karty
+                Moje karty
               </button>
             </nav>
             {tab === 'results' ? (
               <>
-                <ModeBar s={settings} set={set} />
-                <p className="muted small hint">Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.</p>
+                <Filters s={settings} set={set} when={when} setWhen={setWhen} now={now} />
+                <p className="muted small hint">
+                  Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.
+                </p>
                 <Results ranked={ranked} s={settings} onSelect={setSelectedId} />
               </>
             ) : (

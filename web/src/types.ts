@@ -1,5 +1,6 @@
 export type ConnType = 'ccs' | 'chademo' | 'type2' | 'type1' | 'tesla' | 'schuko' | 'other'
 export type Kind = 'AC' | 'DC'
+export type Weekday = 'mo' | 'tu' | 'we' | 'th' | 'fr' | 'sa' | 'su'
 
 export interface Connector {
   t: ConnType
@@ -31,13 +32,19 @@ export interface StationsFile {
   sites: Site[]
 }
 
+export interface When {
+  hours?: string // "22:00-06:00", Europe/Prague local time
+  days?: Weekday[]
+}
+
 export interface Rule {
   operators: string[]
   except?: string[]
+  when?: When
   kind?: Kind
   minKw?: number
   maxKw?: number
-  kwh?: number
+  kwh: number
   minute?: number
   session?: number
   idleAfter?: number
@@ -52,6 +59,7 @@ export interface Plan {
   provider: string
   kind: PlanKind
   monthlyFee?: number
+  requires?: string
   note?: string
   source?: string
   checked?: string
@@ -70,25 +78,11 @@ export interface Tariffs {
   plans: Plan[]
 }
 
-export interface Car {
-  batteryKwh: number
-  acKw: number
-  dcKw: number
-  connectors: ConnType[] // DC connectors the car supports (AC type2 assumed)
-}
-
-export type Mode = 'cheapest' | 'balanced' | 'fastest'
-
 export interface Settings {
-  carPreset: string
-  car: Car
-  socFrom: number
-  socTo: number
   plans: string[] // plan ids the user has
   allowAdhoc: boolean
-  mode: Mode
-  timeValue: number // CZK per hour, for balanced mode
-  dcOnly: boolean
+  connectors: ConnType[] // plug types the user can use
+  minKw: number
   radiusKm: number
 }
 

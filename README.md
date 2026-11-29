@@ -1,7 +1,7 @@
 # Kde nabít
 
-Mapa veřejných nabíječek pro elektromobily v ČR, která doporučí, **kde se vám vyplatí nabít**:
-podle vašeho auta, vašich registrací a karet a podle toho, jestli chcete nabít co nejlevněji, nejrychleji nebo vyváženě.
+Mapa veřejných nabíječek pro elektromobily v ČR, která ukáže, **kde v okolí nabijete nejlevněji**:
+cena za kWh podle vašich registrací a tarifů, v aktuálním (nebo zvoleném) čase, včetně časových pásem.
 
 ## Struktura
 
@@ -33,13 +33,13 @@ cd web && npm install && npm run dev
 
 ## Jak funguje doporučení
 
-- Pro každý konektor, který vaše auto umí, a pro každý plán, který máte (případně i ad-hoc platbu), se najde první
-  odpovídající pravidlo v `tariffs.yaml`.
-- Délka nabíjení se počítá z jednoduché nabíjecí křivky (do 50 % plný výkon, pak lineární pokles na 30 %),
-  omezené výkonem stanice. Ztráty se počítají 10 % u AC a 5 % u DC.
-- Skóre = cena nabití + cena energie na dojezd + (čas nabíjení + čas jízdy) × hodnota času.
-  Režim „nejlevněji“ ignoruje čas, „nejrychleji“ cenu, „vyváženě“ používá vaši hodnotu hodiny.
-- Měsíční poplatky předplatného se nezapočítávají; bere se, že je už platíte.
+- Jediná metrika je **cena za kWh** v daném čase (Europe/Prague). Časová pásma (`when.hours`, `when.days`)
+  umožňují modelovat např. denní ceny Superchargerů nebo noční ceny.
+- Pro každý konektor, který projde filtrem (typ konektoru, minimální výkon), a pro každý plán uživatele se najde
+  první odpovídající pravidlo. Lokalita se hodnotí svou nejlevnější možností; při shodě vyhrává vyšší výkon a pak vzdálenost.
+- Poplatky mimo cenu za kWh (za nabití, za minutu, blokační) se zobrazují jako štítky, do řazení se nezapočítávají.
+- Plány s podmínkou (`requires`, např. odběr elektřiny od PRE) jsou samostatné plány.
+- Roamingové karty záměrně nezahrnujeme.
 
 ## Přidání provozovatele nebo tarifu
 

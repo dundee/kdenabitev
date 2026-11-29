@@ -33,14 +33,17 @@ type Plan struct {
 	Provider   string  `yaml:"provider" json:"provider"` // eMSP / brand the user registers with
 	Kind       string  `yaml:"kind" json:"kind"`         // adhoc | app | subscription
 	MonthlyFee float64 `yaml:"monthlyFee,omitempty" json:"monthlyFee,omitempty"`
+	Requires   string  `yaml:"requires,omitempty" json:"requires,omitempty"` // condition to get this plan, e.g. "odběr elektřiny od PRE"
 	Note       string  `yaml:"note,omitempty" json:"note,omitempty"`
 	Source     string  `yaml:"source,omitempty" json:"source,omitempty"`
 	Checked    string  `yaml:"checked,omitempty" json:"checked,omitempty"` // date prices were verified; empty = unverified
 	Rules      []Rule  `yaml:"rules" json:"rules"`
 }
 
-// Rule is one price line. The first rule matching (operator, AC/DC, power) wins.
+// Rule is one price line. The first rule matching (operator, AC/DC, power, time) wins,
+// so time-limited rules must precede the general one.
 type Rule struct {
+	When      *When    `yaml:"when,omitempty" json:"when,omitempty"`
 	Operators []string `yaml:"operators" json:"operators"` // operator ids, "*" = any
 	Except    []string `yaml:"except,omitempty" json:"except,omitempty"`
 	Kind      string   `yaml:"kind,omitempty" json:"kind,omitempty"` // AC | DC | "" (both)
@@ -52,6 +55,17 @@ type Rule struct {
 	IdleAfter float64  `yaml:"idleAfter,omitempty" json:"idleAfter,omitempty"` // blocking fee starts after N minutes
 	Idle      float64  `yaml:"idle,omitempty" json:"idle,omitempty"`           // CZK per minute of blocking
 }
+
+// When limits a rule to a time window in Europe/Prague local time.
+type When struct {
+	Hours string   `yaml:"hours,omitempty" json:"hours,omitempty"` // "22:00-06:00" (may cross midnight)
+	Days  []string `yaml:"days,omitempty" json:"days,omitempty"`   // mo tu we th fr sa su; empty = every day
+}
+
+var (
+	hoursRe  = regexp.MustCompile(`^([01]?\d|2[0-4]):[0-5]\d-([01]?\d|2[0-4]):[0-5]\d$`)
+	weekdays = map[string]bool{"mo": true, "tu": true, "we": true, "th": true, "fr": true, "sa": true, "su": true}
+)
 
 var planKinds = map[string]bool{"adhoc": true, "app": true, "subscription": true}
 
@@ -95,6 +109,19 @@ func loadTariffs(path string) (*Tariffs, error) {
 				if !ops[id] {
 					return nil, fmt.Errorf("tariffs: plan %s references unknown operator %q", p.ID, id)
 				}
+			}
+			if w := r.When; w != nil {
+				if w.Hours != "" && !hoursRe.MatchString(w.Hours) {
+					return nil, fmt.Errorf("tariffs: plan %s: bad hours %q (want HH:MM-HH:MM)", p.ID, w.Hours)
+				}
+				for _, d := range w.Days {
+					if !weekdays[d] {
+						return nil, fmt.Errorf("tariffs: plan %s: bad day %q", p.ID, d)
+					}
+				}
+			}
+			if r.KWh <= 0 {
+				return nil, fmt.Errorf("tariffs: plan %s: rule without kwh price", p.ID)
 			}
 			if r.Kind != "" && r.Kind != "AC" && r.Kind != "DC" {
 				return nil, fmt.Errorf("tariffs: plan %s: kind must be AC/DC, got %q", p.ID, r.Kind)

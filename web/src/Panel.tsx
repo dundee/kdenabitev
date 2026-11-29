@@ -1,7 +1,17 @@
 import type { ReactNode } from 'react'
-import type { ConnType, Mode, Settings, Site, Tariffs } from './types'
-import { CAR_PRESETS } from './settings'
-import { fmtKc, fmtMin, siteOptions, siteTitle, type Option, type Ranked } from './pricing'
+import type { Connector, ConnType, Plan, Settings, Site, Tariffs } from './types'
+import {
+  connAllowed,
+  daySchedule,
+  extras,
+  fmtHM,
+  fmtKwh,
+  ownsPlan,
+  ruleFor,
+  siteTitle,
+  type LocalTime,
+  type Ranked,
+} from './pricing'
 
 const CONN_LABEL: Record<ConnType, string> = {
   ccs: 'CCS',
@@ -12,16 +22,17 @@ const CONN_LABEL: Record<ConnType, string> = {
   schuko: 'Schuko',
   other: 'jiný',
 }
-const MODES: { id: Mode; label: string }[] = [
-  { id: 'cheapest', label: 'Nejlevněji' },
-  { id: 'balanced', label: 'Vyváženě' },
-  { id: 'fastest', label: 'Nejrychleji' },
+const POWER_STEPS = [
+  { kw: 0, label: 'Vše' },
+  { kw: 22, label: '22+' },
+  { kw: 50, label: '50+' },
+  { kw: 100, label: '100+' },
+  { kw: 150, label: '150+' },
 ]
 
-const connLabel = (o: Option) =>
-  `${CONN_LABEL[o.conn.t]} ${o.conn.kw ? `${o.conn.kw} kW` : `${o.conn.k} (výkon neznámý)`}`
+const connLabel = (c: Connector) => `${CONN_LABEL[c.t]} ${c.kw ? `${c.kw} kW` : `${c.k}`}`
 
-function Unverified({ plan }: { plan: { checked?: string } }) {
+function Unverified({ plan }: { plan: Plan }) {
   return plan.checked ? null : (
     <span className="badge warn" title="Cena zatím nebyla ověřena proti oficiálnímu ceníku">
       neověřeno
@@ -29,112 +40,156 @@ function Unverified({ plan }: { plan: { checked?: string } }) {
   )
 }
 
-// ---------------------------------------------------------------- Modes / results
+// ---------------------------------------------------------------- filters
 
-export function ModeBar({ s, set }: { s: Settings; set: (p: Partial<Settings>) => void }) {
+/** Value for <input type="datetime-local"> in the browser's local time. */
+const toInput = (d: Date) => {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+export function Filters({
+  s,
+  set,
+  when,
+  setWhen,
+  now,
+}: {
+  s: Settings
+  set: (p: Partial<Settings>) => void
+  when: Date | null
+  setWhen: (d: Date | null) => void
+  now: Date
+}) {
   return (
-    <div className="modebar">
-      <div className="seg">
-        {MODES.map((m) => (
-          <button key={m.id} className={s.mode === m.id ? 'on' : ''} onClick={() => set({ mode: m.id })}>
-            {m.label}
+    <div className="filters">
+      <div className="row">
+        <span className="lbl">Kdy</span>
+        <div className="seg">
+          <button className={when === null ? 'on' : ''} onClick={() => setWhen(null)}>
+            Teď
           </button>
-        ))}
+          <button className={when !== null ? 'on' : ''} onClick={() => setWhen(when ?? now)}>
+            Jindy
+          </button>
+        </div>
+        {when !== null && (
+          <input
+            type="datetime-local"
+            value={toInput(when)}
+            onChange={(e) => e.target.value && setWhen(new Date(e.target.value))}
+          />
+        )}
       </div>
-      {s.mode === 'balanced' && (
-        <label className="row small">
-          Hodina mého času má hodnotu
-          <input
-            type="number"
-            min={0}
-            step={50}
-            value={s.timeValue}
-            onChange={(e) => set({ timeValue: Number(e.target.value) })}
-          />
-          Kč
-        </label>
-      )}
-      <div className="row small">
-        <label>
-          Okruh {s.radiusKm} km
-          <input
-            type="range"
-            min={2}
-            max={60}
-            value={s.radiusKm}
-            onChange={(e) => set({ radiusKm: Number(e.target.value) })}
-          />
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={s.dcOnly} onChange={(e) => set({ dcOnly: e.target.checked })} />
-          jen rychlé (DC)
-        </label>
+      <div className="row">
+        <span className="lbl">kW</span>
+        <div className="seg">
+          {POWER_STEPS.map((p) => (
+            <button key={p.kw} className={s.minKw === p.kw ? 'on' : ''} onClick={() => set({ minKw: p.kw })}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="row">
+        <span className="lbl">Okruh</span>
+        <input
+          type="range"
+          min={2}
+          max={60}
+          value={s.radiusKm}
+          onChange={(e) => set({ radiusKm: Number(e.target.value) })}
+        />
+        <span>{s.radiusKm} km</span>
       </div>
     </div>
   )
 }
 
-export function Results({
-  ranked,
-  s,
-  onSelect,
-}: {
-  ranked: Ranked[]
-  s: Settings
-  onSelect: (id: string) => void
-}) {
+// ---------------------------------------------------------------- results
+
+export function Results({ ranked, s, onSelect }: { ranked: Ranked[]; s: Settings; onSelect: (id: string) => void }) {
   if (!ranked.length)
     return (
       <p className="empty">
-        V okruhu {s.radiusKm} km není nabíječka, kterou umíte zaplatit. Zvětšete okruh, přidejte registrace v
-        Nastavení nebo povolte platbu bez registrace.
+        V okruhu {s.radiusKm} km není nabíječka, kterou umíte zaplatit. Zvětšete okruh, snižte požadovaný výkon nebo
+        přidejte registrace v Nastavení.
       </p>
     )
   return (
     <ol className="results">
-      {ranked.slice(0, 30).map((r, i) => (
-        <li key={r.site.id} onClick={() => onSelect(r.site.id)}>
-          <span className={`rank r${i < 3 ? 0 : i < 10 ? 1 : 2}`}>{i + 1}</span>
-          <div className="grow">
-            <div className="title">{siteTitle(r.site)}</div>
-            <div className="sub">
-              {r.site.opName ?? 'Neznámý provozovatel'} · {r.distKm.toFixed(1)} km
+      {ranked.slice(0, 40).map((r) => {
+        const ex = extras(r.best.rule)
+        return (
+          <li key={r.site.id} onClick={() => onSelect(r.site.id)}>
+            <div className="price">
+              <b>{fmtKwh(r.best.rule.kwh)}</b>
+              <span>Kč/kWh</span>
             </div>
-            <div className="sub">
-              {connLabel(r.best)} · {r.best.plan.name} <Unverified plan={r.best.plan} />
+            <div className="grow">
+              <div className="title">{siteTitle(r.site)}</div>
+              <div className="sub">
+                {connLabel(r.best.conn)} · {r.site.opName ?? 'Neznámý provozovatel'} · {r.distKm.toFixed(1)} km
+              </div>
+              <div className="sub">
+                {r.best.plan.provider} – {r.best.plan.name} <Unverified plan={r.best.plan} />
+                {r.best.rule.when && <span className="badge">časové pásmo</span>}
+                {ex.map((e) => (
+                  <span key={e} className="badge">
+                    {e}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
-          <div className="nums">
-            <b>{fmtKc(r.best.cost)}</b>
-            <span>{fmtMin(r.best.chargeMin)}</span>
-            <span className="muted">{(r.best.cost / r.best.energyKwh).toFixed(1)} Kč/kWh</span>
-          </div>
-        </li>
-      ))}
+          </li>
+        )
+      })}
     </ol>
   )
 }
 
+// ---------------------------------------------------------------- detail
 
-// ---------------------------------------------------------------- Detail
+function Schedule({ plan, site, conn, t }: { plan: Plan; site: Site; conn: Connector; t: LocalTime }) {
+  const segs = daySchedule(plan, site, conn, t.day).filter((x) => x.kwh !== undefined)
+  if (segs.length <= 1) return null
+  return (
+    <div className="sched">
+      {segs.map((x) => (
+        <span key={x.from} className={t.minute >= x.from && t.minute < x.to ? 'cur' : ''}>
+          {fmtHM(x.from)}–{fmtHM(x.to)} <b>{fmtKwh(x.kwh!)}</b>
+        </span>
+      ))}
+    </div>
+  )
+}
 
 export function Detail({
   site,
   tariffs,
   s,
+  t,
   onClose,
 }: {
   site: Site
   tariffs: Tariffs
   s: Settings
+  t: LocalTime
   onClose: () => void
 }) {
-  const own = new Set(s.plans)
-  const isMine = (id: string, kind: string) => own.has(id) || (s.allowAdhoc && kind === 'adhoc')
-  const all = siteOptions(site, tariffs.plans, s).sort((a, b) => a.cost - b.cost)
-  const mine = all.filter((o) => isMine(o.plan.id, o.plan.kind))
-  const bestMine = mine[0]
-  const better = all.find((o) => !isMine(o.plan.id, o.plan.kind) && (!bestMine || o.cost < bestMine.cost - 5))
+  const allowed = site.conns.filter((c) => connAllowed(c, s))
+  const conns = allowed.length ? allowed : site.conns
+  // Cheapest owned price over the shown connectors, to spot better plans the user doesn't have.
+  const priced = conns.flatMap((c) =>
+    tariffs.plans.flatMap((p) => {
+      const r = ruleFor(p, site, c, t)
+      return r ? [{ c, p, r }] : []
+    }),
+  )
+  const bestMine = Math.min(...priced.filter((x) => ownsPlan(x.p, s)).map((x) => x.r.kwh))
+  const better = priced
+    .filter((x) => !ownsPlan(x.p, s) && x.r.kwh < bestMine - 0.2)
+    .sort((a, b) => a.r.kwh - b.r.kwh)[0]
 
   return (
     <div className="detail">
@@ -154,66 +209,62 @@ export function Detail({
       </p>
       <div className="chips">
         {site.conns.map((c, i) => (
-          <span key={i} className={`chip ${c.k}`}>
-            {c.n}× {CONN_LABEL[c.t]} {c.kw ? `${c.kw} kW` : c.k}
+          <span key={i} className={`chip ${c.k} ${connAllowed(c, s) ? '' : 'off'}`}>
+            {c.n}× {connLabel(c)}
             {c.k === 'AC' && !c.cable ? ' (vlastní kabel)' : ''}
           </span>
         ))}
       </div>
-
+      {!allowed.length && <p className="note">Žádný konektor neodpovídá vašemu filtru, zobrazuji všechny.</p>}
       {!site.op && <p className="note">Provozovatele se nepodařilo přiřadit k tarifům, cenu neznáme.</p>}
 
-      <h3>
-        Nabití {s.socFrom}→{s.socTo} % ({((s.car.batteryKwh * (s.socTo - s.socFrom)) / 100).toFixed(0)} kWh)
-      </h3>
-      {all.length === 0 ? (
-        <p className="note">Pro tuto stanici a vaše auto nemáme cenu.</p>
-      ) : (
-        <table className="prices">
-          <thead>
-            <tr>
-              <th>Plán</th>
-              <th>Konektor</th>
-              <th>Čas</th>
-              <th>Cena</th>
-            </tr>
-          </thead>
-          <tbody>
-            {all.map((o, i) => {
-              const m = isMine(o.plan.id, o.plan.kind)
-              return (
-                <tr key={i} className={m ? '' : 'notmine'}>
-                  <td>
-                    {o.plan.name} <Unverified plan={o.plan} />
-                    {!m && <span className="badge">nemáte</span>}
-                    {o.plan.monthlyFee ? <span className="badge">+{o.plan.monthlyFee} Kč/měs</span> : null}
-                    {o.hasIdleFee && (
-                      <span className="badge" title={`Po ${o.rule.idleAfter} min od dokončení ${o.rule.idle} Kč/min`}>
-                        blokační poplatek
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    {connLabel(o)}
-                    <div className="muted">∅ {o.powerKw.toFixed(0)} kW{o.powerAssumed ? ' (odhad)' : ''}</div>
-                  </td>
-                  <td>{fmtMin(o.chargeMin)}</td>
-                  <td>
-                    <b>{fmtKc(o.cost)}</b>
-                    <div className="muted">{(o.cost / o.energyKwh).toFixed(1)} Kč/kWh</div>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      )}
       {better && (
         <p className="tip">
-          💡 S plánem <b>{better.plan.name}</b> byste tu zaplatili {fmtKc(better.cost)}
-          {bestMine ? ` místo ${fmtKc(bestMine.cost)}` : ''}.
+          💡 S plánem <b>{better.p.provider} – {better.p.name}</b> byste tu teď platili {fmtKwh(better.r.kwh)} Kč/kWh
+          {Number.isFinite(bestMine) ? ` místo ${fmtKwh(bestMine)}` : ''}.
+          {better.p.requires && <span className="muted"> (podmínka: {better.p.requires})</span>}
         </p>
       )}
+
+      {conns.map((c, i) => {
+        const rows = tariffs.plans
+          .map((p) => ({ p, r: ruleFor(p, site, c, t) }))
+          .filter((x) => x.r)
+          .sort((a, b) => Number(ownsPlan(b.p, s)) - Number(ownsPlan(a.p, s)) || a.r!.kwh - b.r!.kwh)
+        if (!rows.length) return null
+        return (
+          <section key={i} className="conn">
+            <h3>{connLabel(c)}</h3>
+            <table className="prices">
+              <tbody>
+                {rows.map(({ p, r }) => {
+                  const mine = ownsPlan(p, s)
+                  return (
+                    <tr key={p.id} className={mine ? '' : 'notmine'}>
+                      <td>
+                        {p.provider} – {p.name} <Unverified plan={p} />
+                        {!mine && <span className="badge">nemáte</span>}
+                        {p.monthlyFee ? <span className="badge">{p.monthlyFee} Kč/měs</span> : null}
+                        {extras(r!).map((e) => (
+                          <span key={e} className="badge">
+                            {e}
+                          </span>
+                        ))}
+                        <Schedule plan={p} site={site} conn={c} t={t} />
+                      </td>
+                      <td className="num">
+                        <b>{fmtKwh(r!.kwh)}</b>
+                        <div className="muted">Kč/kWh</div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </section>
+        )
+      })}
+
       <p className="muted small">
         Zdroj: {site.src.map((x) => (x === 'mpo' ? 'MPO' : 'OpenStreetMap')).join(' + ')}
         {site.osm && (
@@ -229,7 +280,7 @@ export function Detail({
   )
 }
 
-// ---------------------------------------------------------------- Settings
+// ---------------------------------------------------------------- settings
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -249,76 +300,29 @@ export function SettingsView({
   set: (p: Partial<Settings>) => void
   tariffs: Tariffs
 }) {
-  const custom = s.carPreset === 'custom'
-  const setCar = (p: Partial<Settings['car']>) => set({ car: { ...s.car, ...p } })
-  const byProvider = new Map<string, typeof tariffs.plans>()
+  const byProvider = new Map<string, Plan[]>()
   for (const p of tariffs.plans) {
     if (p.kind === 'adhoc') continue
     byProvider.set(p.provider, [...(byProvider.get(p.provider) ?? []), p])
   }
-  const toggle = (id: string, on: boolean) =>
-    set({ plans: on ? [...s.plans, id] : s.plans.filter((x) => x !== id) })
+  const toggle = (id: string, on: boolean) => set({ plans: on ? [...s.plans, id] : s.plans.filter((x) => x !== id) })
+  const toggleConn = (t: ConnType, on: boolean) =>
+    set({ connectors: on ? [...s.connectors, t] : s.connectors.filter((x) => x !== t) })
 
   return (
     <div className="settings">
-      <Section title="Auto">
-        <select
-          value={s.carPreset}
-          onChange={(e) => {
-            const k = e.target.value
-            set(k === 'custom' ? { carPreset: k } : { carPreset: k, car: CAR_PRESETS[k].car })
-          }}
-        >
-          {Object.entries(CAR_PRESETS).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v.label}
-            </option>
+      <Section title="Konektory, které můžu použít">
+        <div className="row">
+          {(['ccs', 'type2', 'chademo', 'tesla', 'type1'] as ConnType[]).map((t) => (
+            <label key={t} className="check">
+              <input type="checkbox" checked={s.connectors.includes(t)} onChange={(e) => toggleConn(t, e.target.checked)} />
+              {CONN_LABEL[t]}
+            </label>
           ))}
-        </select>
-        <div className="grid3">
-          <label>
-            Baterie (kWh)
-            <input type="number" disabled={!custom} value={s.car.batteryKwh} onChange={(e) => setCar({ batteryKwh: +e.target.value })} />
-          </label>
-          <label>
-            Max AC (kW)
-            <input type="number" disabled={!custom} value={s.car.acKw} onChange={(e) => setCar({ acKw: +e.target.value })} />
-          </label>
-          <label>
-            Max DC (kW)
-            <input type="number" disabled={!custom} value={s.car.dcKw} onChange={(e) => setCar({ dcKw: +e.target.value })} />
-          </label>
-        </div>
-        {custom && (
-          <div className="row small">
-            DC konektor:
-            {(['ccs', 'chademo', 'tesla'] as ConnType[]).map((t) => (
-              <label key={t} className="check">
-                <input
-                  type="checkbox"
-                  checked={s.car.connectors.includes(t)}
-                  onChange={(e) =>
-                    setCar({ connectors: e.target.checked ? [...s.car.connectors, t] : s.car.connectors.filter((x) => x !== t) })
-                  }
-                />
-                {CONN_LABEL[t]}
-              </label>
-            ))}
-          </div>
-        )}
-        <div className="grid2">
-          <label>
-            Nabíjím z (%)
-            <input type="number" min={0} max={99} value={s.socFrom} onChange={(e) => set({ socFrom: Math.min(+e.target.value, s.socTo - 1) })} />
-          </label>
-          <label>
-            na (%)
-            <input type="number" min={1} max={100} value={s.socTo} onChange={(e) => set({ socTo: Math.max(+e.target.value, s.socFrom + 1) })} />
-          </label>
         </div>
       </Section>
 
-      <Section title="Moje registrace a karty">
+      <Section title="Moje registrace a tarify">
         <label className="check">
           <input type="checkbox" checked={s.allowAdhoc} onChange={(e) => set({ allowAdhoc: e.target.checked })} />
           Počítat i s platbou bez registrace (karta / web na místě)
@@ -327,19 +331,19 @@ export function SettingsView({
           <div key={provider} className="provider">
             <div className="pname">{provider}</div>
             {plans.map((p) => (
-              <label key={p.id} className="check">
+              <label key={p.id} className="check top">
                 <input type="checkbox" checked={s.plans.includes(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} />
-                {p.name}
-                {p.monthlyFee ? <span className="badge">{p.monthlyFee} Kč/měs</span> : null}
-                <Unverified plan={p} />
+                <span>
+                  {p.name}
+                  {p.monthlyFee ? <span className="badge">{p.monthlyFee} Kč/měs</span> : null}
+                  <Unverified plan={p} />
+                  {p.requires && <span className="req">podmínka: {p.requires}</span>}
+                </span>
               </label>
             ))}
           </div>
         ))}
-        <p className="muted small">
-          Měsíční poplatky se do ceny nabití nezapočítávají – berou se jako už zaplacené. Tarify aktualizovány{' '}
-          {tariffs.updated}.
-        </p>
+        <p className="muted small">Roamingové karty záměrně nezahrnujeme. Tarify aktualizovány {tariffs.updated}.</p>
       </Section>
     </div>
   )
