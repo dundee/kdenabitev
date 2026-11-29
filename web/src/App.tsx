@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { LatLon, Settings, StationsFile, Tariffs } from './types'
 import { loadSettings, saveSettings } from './settings'
 import { localTime, rankSites } from './pricing'
-import { MapView } from './MapView'
-import { Detail, Filters, Results, SettingsView } from './Panel'
+import { MapView, type Insets } from './MapView'
+import { Detail, Results, SettingsView } from './Panel'
+import { FilterChips, Filters } from './Filters'
 import { loadOrigin, saveOrigin, shouldAutoLocate, useInstall } from './pwa'
+import { SHEET_PEEK, useSheet, useWide } from './hooks'
 
 const PRAGUE: LatLon = { lat: 50.0755, lon: 14.4378 }
+const DETAIL_W = 400 // keep in sync with .detailpane width in index.css
+const CHIPS_H = 56 // filter chips over the map on phones
 
 export default function App() {
   const [stations, setStations] = useState<StationsFile>()
@@ -21,6 +25,8 @@ export default function App() {
   const [now, setNow] = useState(() => new Date())
   const [iosHelp, setIosHelp] = useState(false)
   const install = useInstall()
+  const wide = useWide()
+  const sheet = useSheet()
 
   useEffect(() => {
     Promise.all([fetch('data/stations.json').then((r) => r.json()), fetch('data/tariffs.json').then((r) => r.json())])
@@ -40,11 +46,24 @@ export default function App() {
   useEffect(() => saveSettings(settings), [settings])
   useEffect(() => saveOrigin(origin), [origin])
 
+  // An open detail gets its own history entry, so the system back gesture (Android) closes it
+  // instead of leaving the app.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSelectedId(undefined)
+    const onPop = () => setSelectedId(undefined)
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+  const closeDetail = () => {
+    if (history.state?.kdenabit === 'detail')
+      history.back() // popstate clears the selection
+    else setSelectedId(undefined)
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeDetail()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  })
 
   const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }))
   const t = useMemo(() => localTime(when ?? now), [when, now])
@@ -69,22 +88,44 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // On phones, a selected station needs room: lift a collapsed sheet to half height.
+  const select = (id: string | undefined) => {
+    if (id && !selectedId) history.pushState({ kdenabit: 'detail' }, '')
+    setSelectedId(id)
+    if (id && !wide && sheet.pos === 'peek') sheet.setPos('half')
+  }
+
   const selected = stations?.sites.find((s) => s.id === selectedId)
 
+  // Map area hidden behind panels. On phones the map ends above the collapsed sheet (so its
+  // attribution stays visible); anything the sheet covers beyond that counts as inset.
+  const insets: Insets = wide
+    ? { top: 0, right: 0, bottom: 0, left: selected ? DETAIL_W : 0 }
+    : { top: CHIPS_H, right: 0, bottom: Math.max(0, sheet.restingHeight - SHEET_PEEK), left: 0 }
+
+  const filterProps = { s: settings, set, when, setWhen, now }
+  const handle = !wide && <div className="handle" {...sheet.handlers} aria-label="Posunout panel" />
+  const installButton = install.mode && (
+    <button
+      onClick={() => (install.mode === 'prompt' ? install.install() : setIosHelp((v) => !v))}
+      title="Nainstalovat jako aplikaci"
+    >
+      📲 Instalovat
+    </button>
+  )
+
   return (
-    <div className="app">
+    <div
+      className={`app ${sheet.dragging ? 'dragging' : ''}`}
+      style={{ '--sheet-h': `${sheet.height}px`, '--peek-h': `${SHEET_PEEK}px` } as CSSProperties}
+    >
+      {!wide && <FilterChips {...filterProps} onLocate={() => locate()} />}
       <aside className="panel">
+        {handle}
         <header>
           <h1>⚡ Kde nabít</h1>
           <div className="hbtns">
-            {install.mode && (
-              <button
-                onClick={() => (install.mode === 'prompt' ? install.install() : setIosHelp((v) => !v))}
-                title="Nainstalovat jako aplikaci"
-              >
-                📲 Instalovat
-              </button>
-            )}
+            {installButton}
             <button onClick={() => locate()} title="Použít moji polohu">
               📍 Moje poloha
             </button>
@@ -111,34 +152,33 @@ export default function App() {
                 Moje karty
               </button>
             </nav>
-            {/* Both tabs stay mounted so the list keeps its scroll position. */}
-            <div hidden={tab !== 'results'}>
-              <Filters s={settings} set={set} when={when} setWhen={setWhen} now={now} />
-              <p className="muted small hint">
-                Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.
-              </p>
-              <Results ranked={ranked} s={settings} t={t} selectedId={selectedId} onSelect={setSelectedId} />
+            <div className="sheetbody">
+              {/* Both tabs stay mounted so the list keeps its scroll position. */}
+              <div hidden={tab !== 'results'}>
+                {wide && <Filters {...filterProps} />}
+                <p className="muted small hint">
+                  {wide
+                    ? 'Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.'
+                    : 'Výchozí bod přesunete podržením prstu na mapě.'}
+                </p>
+                <Results ranked={ranked} s={settings} t={t} selectedId={selectedId} onSelect={select} />
+              </div>
+              <div hidden={tab !== 'settings'}>
+                {!wide && installButton && <div className="mobile-install">{installButton}</div>}
+                <SettingsView s={settings} set={set} tariffs={tariffs} />
+              </div>
+              <footer className="muted small">
+                {stations.meta.count} lokalit · data {new Date(stations.meta.generated).toLocaleDateString('cs-CZ')} ·{' '}
+                {stations.meta.sources.join(' · ')}
+              </footer>
             </div>
-            <div hidden={tab !== 'settings'}>
-              <SettingsView s={settings} set={set} tariffs={tariffs} />
-            </div>
-            <footer className="muted small">
-              {stations.meta.count} lokalit · data {new Date(stations.meta.generated).toLocaleDateString('cs-CZ')} ·{' '}
-              {stations.meta.sources.join(' · ')}
-            </footer>
           </>
         )}
       </aside>
       {selected && tariffs && (
         <section className="detailpane">
-          <Detail
-            key={selected.id}
-            site={selected}
-            tariffs={tariffs}
-            s={settings}
-            t={t}
-            onClose={() => setSelectedId(undefined)}
-          />
+          {handle}
+          <Detail key={selected.id} site={selected} tariffs={tariffs} s={settings} t={t} onClose={closeDetail} />
         </section>
       )}
       <MapView
@@ -148,8 +188,8 @@ export default function App() {
         radiusKm={settings.radiusKm}
         selectedId={selectedId}
         recenter={recenter}
-        detailOpen={!!selected}
-        onSelect={setSelectedId}
+        insets={insets}
+        onSelect={select}
         onOrigin={setOrigin}
       />
     </div>

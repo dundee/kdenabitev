@@ -22,14 +22,6 @@ const CONN_LABEL: Record<ConnType, string> = {
   schuko: 'Schuko',
   other: 'jiný',
 }
-const POWER_STEPS = [
-  { kw: 0, label: 'Vše' },
-  { kw: 22, label: '22+' },
-  { kw: 50, label: '50+' },
-  { kw: 100, label: '100+' },
-  { kw: 150, label: '150+' },
-]
-
 const connLabel = (c: Connector) => `${CONN_LABEL[c.t]} ${c.kw ? `${c.kw} kW` : `${c.k}`}`
 
 function Unverified({ plan }: { plan: Plan }) {
@@ -37,72 +29,6 @@ function Unverified({ plan }: { plan: Plan }) {
     <span className="badge warn" title="Cena zatím nebyla ověřena proti oficiálnímu ceníku">
       neověřeno
     </span>
-  )
-}
-
-// ---------------------------------------------------------------- filters
-
-/** Value for <input type="datetime-local"> in the browser's local time. */
-const toInput = (d: Date) => {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
-}
-
-export function Filters({
-  s,
-  set,
-  when,
-  setWhen,
-  now,
-}: {
-  s: Settings
-  set: (p: Partial<Settings>) => void
-  when: Date | null
-  setWhen: (d: Date | null) => void
-  now: Date
-}) {
-  return (
-    <div className="filters">
-      <div className="row">
-        <span className="lbl">Kdy</span>
-        <div className="seg">
-          <button className={when === null ? 'on' : ''} onClick={() => setWhen(null)}>
-            Teď
-          </button>
-          <button className={when !== null ? 'on' : ''} onClick={() => setWhen(when ?? now)}>
-            Jindy
-          </button>
-        </div>
-        {when !== null && (
-          <input
-            type="datetime-local"
-            value={toInput(when)}
-            onChange={(e) => e.target.value && setWhen(new Date(e.target.value))}
-          />
-        )}
-      </div>
-      <div className="row">
-        <span className="lbl">kW</span>
-        <div className="seg">
-          {POWER_STEPS.map((p) => (
-            <button key={p.kw} className={s.minKw === p.kw ? 'on' : ''} onClick={() => set({ minKw: p.kw })}>
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="row">
-        <span className="lbl">Okruh</span>
-        <input
-          type="range"
-          min={2}
-          max={300}
-          value={s.radiusKm}
-          onChange={(e) => set({ radiusKm: Number(e.target.value) })}
-        />
-        <span>{s.radiusKm} km</span>
-      </div>
-    </div>
   )
 }
 
@@ -232,6 +158,9 @@ export function Detail({
   return (
     <div className="detail">
       <div className="dhead">
+        <button className="back" onClick={onClose} title="Zpět na seznam" aria-label="Zpět na seznam">
+          ←
+        </button>
         <h2>{siteTitle(site)}</h2>
         <button className="close" onClick={onClose} title="Zavřít detail" aria-label="Zavřít detail">
           ✕

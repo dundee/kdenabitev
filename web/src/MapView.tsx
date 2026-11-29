@@ -7,6 +7,7 @@ import {
   type GeoJSONSource,
   type MapLayerMouseEvent,
   type MapMouseEvent,
+  type MapTouchEvent,
 } from 'maplibre-gl'
 import type { Feature, FeatureCollection } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -17,9 +18,14 @@ import { fmtKwh, type Ranked } from './pricing'
 
 setWorkerUrl(workerUrl)
 
-const DETAIL_W = 400 // keep in sync with .detailpane width
-
 const STYLE = 'https://tiles.openfreemap.org/styles/positron'
+
+export interface Insets {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
 
 interface Props {
   sites: Site[]
@@ -28,7 +34,7 @@ interface Props {
   radiusKm: number
   selectedId?: string
   recenter: number // bump to fly to origin
-  detailOpen: boolean // detail pane covers the left edge of the map on wide screens
+  insets: Insets // parts of the map covered by panels (detail pane, bottom sheet, filter chips)
   onSelect: (id: string) => void
   onOrigin: (p: LatLon) => void
 }
@@ -124,33 +130,10 @@ function circle(origin: LatLon, km: number): Feature {
   return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] }, properties: {} }
 }
 
-/** True when the layout is side-by-side (detail pane overlaps the map), see index.css. */
-function useWide() {
-  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 761px)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 761px)')
-    const on = () => setWide(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return wide
-}
-
-export function MapView({
-  sites,
-  ranked,
-  origin,
-  radiusKm,
-  selectedId,
-  recenter,
-  detailOpen,
-  onSelect,
-  onOrigin,
-}: Props) {
+export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter, insets, onSelect, onOrigin }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<MLMap | null>(null)
   const [loaded, setLoaded] = useState(false)
-  const wide = useWide()
   const originMarker = useRef<Marker | null>(null)
   const cb = useRef({ onSelect, onOrigin })
   useEffect(() => {
@@ -267,6 +250,32 @@ export function MapView({
       m.on('mouseenter', 'sites', () => (m.getCanvas().style.cursor = 'pointer'))
       m.on('mouseleave', 'sites', () => (m.getCanvas().style.cursor = ''))
       m.on('contextmenu', (e: MapMouseEvent) => cb.current.onOrigin({ lat: e.lngLat.lat, lon: e.lngLat.lng }))
+      // Long press on touch screens moves the origin too (there is no right click on phones).
+      let press: { timer: number; x: number; y: number } | null = null
+      const cancel = () => {
+        if (press) clearTimeout(press.timer)
+        press = null
+      }
+      m.on('touchstart', (e: MapTouchEvent) => {
+        cancel()
+        if (e.points.length !== 1) return
+        const { lngLat, point } = e
+        press = {
+          x: point.x,
+          y: point.y,
+          timer: window.setTimeout(() => {
+            press = null
+            navigator.vibrate?.(30)
+            cb.current.onOrigin({ lat: lngLat.lat, lon: lngLat.lng })
+          }, 600),
+        }
+      })
+      m.on('touchmove', (e: MapTouchEvent) => {
+        if (press && Math.hypot(e.point.x - press.x, e.point.y - press.y) > 10) cancel()
+      })
+      m.on('touchend', cancel)
+      m.on('touchcancel', cancel)
+      m.on('movestart', cancel)
       setLoaded(true)
     })
     return () => m.remove()
@@ -291,20 +300,26 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recenter])
 
-  // Keep the selected station visible: reserve space for the detail pane and pan to the station if needed.
+  // Keep the selected station visible: reserve space for covering panels and pan to the station if needed.
   useEffect(() => {
     const m = map.current
     if (!m) return
-    const padding = { left: detailOpen && wide ? DETAIL_W : 0, top: 0, right: 0, bottom: 0 }
+    const padding = insets
     const s = sites.find((x) => x.id === selectedId)
     const visible = (lon: number, lat: number) => {
       const p = m.project([lon, lat])
       const c = m.getContainer()
-      return p.x > padding.left + 20 && p.x < c.clientWidth - 20 && p.y > 20 && p.y < c.clientHeight - 20
+      return (
+        p.x > padding.left + 20 &&
+        p.x < c.clientWidth - padding.right - 20 &&
+        p.y > padding.top + 20 &&
+        p.y < c.clientHeight - padding.bottom - 20
+      )
     }
     if (s && !visible(s.lon, s.lat)) m.easeTo({ center: [s.lon, s.lat], padding, duration: 400 })
     else m.easeTo({ padding, duration: 300 })
-  }, [selectedId, sites, detailOpen, wide])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, sites, insets.top, insets.right, insets.bottom, insets.left])
 
   return (
     <div className="mapwrap">
