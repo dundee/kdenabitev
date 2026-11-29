@@ -196,6 +196,11 @@ export default function App() {
               <footer className="muted small">
                 {stations.meta.count} lokalit · data {new Date(stations.meta.generated).toLocaleDateString('cs-CZ')} ·{' '}
                 {stations.meta.sources.join(' · ')}
+                <div className="footlinks">
+                  <a href="https://github.com/dundee/kdenabitev" target="_blank" rel="noreferrer">
+                    Zdrojový kód na GitHubu
+                  </a>
+                </div>
               </footer>
             </div>
           </>

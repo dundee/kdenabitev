@@ -117,6 +117,7 @@ input[type='range'] { width: 120px; }
 
 .settings { padding: 0 16px 12px; }
 .settingspane .settings { padding: 0; }
+.footlinks { margin-top: 6px; }
 .listhead { padding: 10px 16px 6px; font-weight: 600; }
 .settings select { width: 100%; }
 .grid3, .grid2 { display: grid; gap: 8px; margin-top: 8px; }
