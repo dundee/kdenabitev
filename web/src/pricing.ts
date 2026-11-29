@@ -116,9 +116,7 @@ export function rankSites(sites: Site[], tariffs: Tariffs, s: Settings, origin: 
     const best = siteOptions(site, plans, s, t)[0]
     if (best) out.push({ site, best, distKm })
   }
-  return out.sort(
-    (a, b) => a.best.rule.kwh - b.best.rule.kwh || kwOf(b.best.conn) - kwOf(a.best.conn) || a.distKm - b.distKm,
-  )
+  return out.sort((a, b) => a.best.rule.kwh - b.best.rule.kwh || a.distKm - b.distKm)
 }
 
 // ---------------------------------------------------------------- daily schedule

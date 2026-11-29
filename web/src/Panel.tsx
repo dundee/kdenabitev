@@ -96,7 +96,7 @@ export function Filters({
         <input
           type="range"
           min={2}
-          max={60}
+          max={300}
           value={s.radiusKm}
           onChange={(e) => set({ radiusKm: Number(e.target.value) })}
         />
