@@ -47,6 +47,14 @@ export const fmtHM = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0
 
 const kwOf = (c: Connector) => c.kw || DEFAULT_KW[c.k]
 
+const placeRe = new Map<string, RegExp>()
+function placeMatches(place: string | undefined, site: Site): boolean {
+  if (!place) return true
+  let re = placeRe.get(place)
+  if (!re) placeRe.set(place, (re = new RegExp(place, 'i')))
+  return re.test([site.name, site.addr, site.city].filter(Boolean).join(' '))
+}
+
 export function ruleFor(plan: Plan, site: Site, conn: Connector, t: LocalTime): Rule | undefined {
   const op = site.op
   if (!op) return undefined
@@ -57,7 +65,8 @@ export function ruleFor(plan: Plan, site: Site, conn: Connector, t: LocalTime): 
       (!r.kind || r.kind === conn.k) &&
       (!r.minKw || kw >= r.minKw) &&
       (!r.maxKw || kw <= r.maxKw) &&
-      inWindow(r.when, t),
+      inWindow(r.when, t) &&
+      placeMatches(r.place, site),
   )
 }
 
@@ -151,8 +160,9 @@ export const siteTitle = (s: Site) => s.name || [s.addr, s.city].filter(Boolean)
 /** Extra fees that are not part of the per-kWh price. */
 export function extras(r: Rule): string[] {
   const out: string[] = []
-  if (r.session) out.push(`+${r.session} Kč/nabití`)
-  if (r.minute) out.push(`+${r.minute} Kč/min`)
-  if (r.idle) out.push(`blokace ${r.idle} Kč/min${r.idleAfter ? ` po ${r.idleAfter} min` : ''}`)
+  const n = (v: number) => v.toLocaleString('cs-CZ')
+  if (r.session) out.push(`+${n(r.session)} Kč/nabití`)
+  if (r.minute) out.push(`+${n(r.minute)} Kč/min`)
+  if (r.idle) out.push(`stání ${n(r.idle)} Kč/min${r.idleAfter ? ` po ${r.idleAfter} min` : ''}`)
   return out
 }

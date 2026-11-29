@@ -88,7 +88,7 @@ export default function App() {
                 <p className="muted small hint">
                   Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.
                 </p>
-                <Results ranked={ranked} s={settings} onSelect={setSelectedId} />
+                <Results ranked={ranked} s={settings} t={t} onSelect={setSelectedId} />
               </>
             ) : (
               <SettingsView s={settings} set={set} tariffs={tariffs} />

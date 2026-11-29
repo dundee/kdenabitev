@@ -44,7 +44,8 @@ type Plan struct {
 // so time-limited rules must precede the general one.
 type Rule struct {
 	When      *When    `yaml:"when,omitempty" json:"when,omitempty"`
-	Operators []string `yaml:"operators" json:"operators"` // operator ids, "*" = any
+	Place     string   `yaml:"place,omitempty" json:"place,omitempty"` // regexp (case-insensitive) on "name addr city" for site-specific prices
+	Operators []string `yaml:"operators" json:"operators"`             // operator ids, "*" = any
 	Except    []string `yaml:"except,omitempty" json:"except,omitempty"`
 	Kind      string   `yaml:"kind,omitempty" json:"kind,omitempty"` // AC | DC | "" (both)
 	MinKW     float64  `yaml:"minKw,omitempty" json:"minKw,omitempty"`
@@ -118,6 +119,11 @@ func loadTariffs(path string) (*Tariffs, error) {
 					if !weekdays[d] {
 						return nil, fmt.Errorf("tariffs: plan %s: bad day %q", p.ID, d)
 					}
+				}
+			}
+			if r.Place != "" {
+				if _, err := regexp.Compile("(?i)" + r.Place); err != nil {
+					return nil, fmt.Errorf("tariffs: plan %s: bad place regexp: %w", p.ID, err)
 				}
 			}
 			if r.KWh <= 0 {

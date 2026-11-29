@@ -41,6 +41,7 @@ export interface Rule {
   operators: string[]
   except?: string[]
   when?: When
+  place?: string // case-insensitive regexp on "name addr city"
   kind?: Kind
   minKw?: number
   maxKw?: number

@@ -1,9 +1,8 @@
 # Ručně spravovaný tarifní model.
 #
-# !!! VŠECHNY CENY NÍŽE JSOU ORIENTAČNÍ ODHADY – NEJSOU OVĚŘENÉ !!!
-# Před zveřejněním je potřeba každý plán zkontrolovat proti oficiálnímu ceníku,
-# doplnit `source` (URL) a `checked` (datum ověření). Plány bez `checked`
-# zobrazuje aplikace jako „neověřeno“.
+# Ceny jsou včetně DPH. `checked` = datum ověření proti OFICIÁLNÍMU ceníku provozovatele (`source`).
+# Plány bez `checked` vycházejí jen ze sekundárních zdrojů (srovnávací články) a aplikace je
+# zobrazuje jako „neověřeno“.
 #
 # operators – provozovatelé stanic (CPO). `match` jsou regexy (case-insensitive)
 #             testované proti "CPO-ID|název provozovatele" z MPO a operator/brand/network z OSM.
@@ -12,6 +11,8 @@
 #   rules   – první pravidlo, které sedí (provozovatel, AC/DC, výkon, čas), vyhrává
 #             → pravidla s `when` musí být PŘED obecným pravidlem.
 #             when.hours = "22:00-06:00" (čas v ČR, může přes půlnoc), when.days = [mo,tu,we,th,fr,sa,su]
+#             place = regex na "název adresa obec" stanice (ceny konkrétních lokalit)
+#             minKw/maxKw = výkon konektoru (kW); kind = AC/DC
 #             kwh = Kč/kWh (povinné), minute = Kč/min nabíjení, session = Kč za nabití,
 #             idleAfter/idle = poplatek za blokaci po N minutách (Kč/min).
 # Roamingové karty (Shell Recharge, Plugsurfing, Škoda Powerpass…) záměrně nejsou zahrnuty.
@@ -66,182 +67,313 @@ operators:
     match: ['^OVA\|']
 
 plans:
-  # ======== PRE ========
+  # ================================================================ PRE (PRE POINT)
+  # Kategorie: AC do 49 kW, DC do 149 kW, UFC nad 149 kW. Volné minuty se počítají od začátku dobíjení.
   - id: adhoc-pre
-    name: Bez registrace
+    name: Jednorázově (QR / terminál)
     provider: PRE
     kind: adhoc
+    source: https://www.pre.cz/cs/domacnosti/emobilita/verejne-dobijeni/chci-dobijet-jednorazove/
+    checked: "2026-11-29"
     rules:
-      - { operators: [pre], kind: AC, kwh: 11.9 }
-      - { operators: [pre], kind: DC, kwh: 14.9 }
+      - { operators: [pre], kind: AC, kwh: 10.00, idleAfter: 180, idle: 1 }
+      - { operators: [pre], kind: DC, minKw: 150, kwh: 15.00, idleAfter: 30, idle: 2 }
+      - { operators: [pre], kind: DC, kwh: 13.00, idleAfter: 60, idle: 2 }
 
-  - id: pre-app
-    name: PREpoint – aplikace / karta
+  - id: pre-start
+    name: PRE CHARGE START
     provider: PRE
     kind: app
+    source: https://www.pre.cz/Files/emobilita/cenik/cenik-dobijeni-v-siti-pre-point-aktualne-platny/
+    checked: "2026-11-29"
+    note: Ceník platný od 1. 12. 2025.
     rules:
-      - { operators: [pre], kind: AC, kwh: 9.9 }
-      - { operators: [pre], kind: DC, kwh: 12.9 }
+      - { operators: [pre], kind: AC, kwh: 9.00, idleAfter: 180, idle: 1 }
+      - { operators: [pre], kind: DC, minKw: 150, kwh: 14.00, idleAfter: 30, idle: 2 }
+      - { operators: [pre], kind: DC, kwh: 12.00, idleAfter: 60, idle: 2 }
 
-  - id: pre-customer
-    name: PREpoint – zákazník PRE
+  - id: pre-silver
+    name: PRE CHARGE SILVER
+    provider: PRE
+    kind: subscription
+    monthlyFee: 150
+    source: https://www.pre.cz/Files/emobilita/cenik/cenik-dobijeni-v-siti-pre-point-aktualne-platny/
+    checked: "2026-11-29"
+    note: Pro zákazníky PRE je SILVER bez měsíčního poplatku (viz samostatný plán).
+    rules:
+      - { operators: [pre], kind: AC, kwh: 8.00, idleAfter: 180, idle: 0.5 }
+      - { operators: [pre], kind: DC, minKw: 150, kwh: 13.00, idleAfter: 30, idle: 2 }
+      - { operators: [pre], kind: DC, kwh: 11.00, idleAfter: 60, idle: 1 }
+
+  - id: pre-night
+    name: PRE CHARGE NIGHT
+    provider: PRE
+    kind: subscription
+    monthlyFee: 300
+    source: https://www.pre.cz/Files/emobilita/cenik/cenik-dobijeni-v-siti-pre-point-aktualne-platny/
+    checked: "2026-11-29"
+    note: Při AC dobíjení se 22:00–6:00 neplatí za stání.
+    rules:
+      - { operators: [pre], kind: AC, when: { hours: "22:00-06:00" }, kwh: 8.00 }
+      - { operators: [pre], kind: AC, kwh: 8.00, idleAfter: 240, idle: 0.5 }
+      - { operators: [pre], kind: DC, minKw: 150, kwh: 13.00, idleAfter: 30, idle: 2 }
+      - { operators: [pre], kind: DC, kwh: 11.00, idleAfter: 60, idle: 1 }
+
+  - id: pre-platinum
+    name: PRE CHARGE PLATINUM
+    provider: PRE
+    kind: subscription
+    monthlyFee: 300
+    source: https://www.pre.cz/Files/emobilita/cenik/cenik-dobijeni-v-siti-pre-point-aktualne-platny/
+    checked: "2026-11-29"
+    note: Včetně asistenčních služeb.
+    rules:
+      - { operators: [pre], kind: AC, kwh: 7.00, idleAfter: 240, idle: 0.5 }
+      - { operators: [pre], kind: DC, minKw: 150, kwh: 11.00, idleAfter: 60, idle: 2 }
+      - { operators: [pre], kind: DC, kwh: 10.00, idleAfter: 90, idle: 1 }
+
+  - id: pre-silver-customer
+    name: PRE CHARGE SILVER – zákazník PRE
     provider: PRE
     kind: app
-    requires: Odběr elektřiny v domácnosti od PRE
+    requires: Odběr elektřiny nebo plynu od Skupiny PRE
+    source: https://www.pre.cz/Files/emobilita/cenik/cenik-dobijeni-v-siti-pre-point-aktualne-platny/
+    checked: "2026-11-29"
     rules:
-      - { operators: [pre], kind: AC, kwh: 8.9 }
-      - { operators: [pre], kind: DC, kwh: 11.4 }
+      - { operators: [pre], kind: AC, kwh: 8.00, idleAfter: 180, idle: 0.5 }
+      - { operators: [pre], kind: DC, minKw: 150, kwh: 13.00, idleAfter: 30, idle: 2 }
+      - { operators: [pre], kind: DC, kwh: 11.00, idleAfter: 60, idle: 1 }
 
-  # ======== ČEZ ========
+  - id: pre-gold-customer
+    name: PRE CHARGE GOLD – zákazník PRE
+    provider: PRE
+    kind: subscription
+    monthlyFee: 150
+    requires: Odběr elektřiny nebo plynu od Skupiny PRE
+    source: https://www.pre.cz/Files/emobilita/cenik/cenik-dobijeni-v-siti-pre-point-aktualne-platny/
+    checked: "2026-11-29"
+    rules:
+      - { operators: [pre], kind: AC, kwh: 7.00, idleAfter: 180, idle: 0.5 }
+      - { operators: [pre], kind: DC, minKw: 150, kwh: 12.00, idleAfter: 30, idle: 2 }
+      - { operators: [pre], kind: DC, kwh: 10.00, idleAfter: 60, idle: 1 }
+
+  # ================================================================ ČEZ (futurego)
+  # Kategorie podle výkonu konektoru (ne AC/DC): ≤49 kW, 50–149 kW, ≥150 kW.
+  # Obsazení 2 Kč/min od 481./91./46. minuty dobíjení (nebo od 11. min po ukončení).
   - id: adhoc-cez
-    name: Bez registrace
+    name: Jednorázově bez registrace
     provider: ČEZ
     kind: adhoc
+    source: https://www.futurego.cz/cs/verejne-dobijeni/cenik
+    checked: "2026-11-29"
+    note: Ceník jednorázového dobíjení platný od 3. 11. 2026.
     rules:
-      - { operators: [cez], kind: AC, kwh: 11.9 }
-      - { operators: [cez], kind: DC, kwh: 15.9 }
+      - { operators: [cez], maxKw: 49, kwh: 11.90, idleAfter: 480, idle: 2 }
+      - { operators: [cez], maxKw: 149, kwh: 16.90, idleAfter: 90, idle: 2 }
+      - { operators: [cez], kwh: 22.90, idleAfter: 45, idle: 2 }
 
-  - id: cez-app
-    name: ČEZ Elektromobilita – aplikace
+  - id: cez-basic
+    name: Basic (registrace)
     provider: ČEZ
     kind: app
+    source: https://www.futurego.cz/webpublic/file/edee/futurego/prilohy/smlouvy/cenik_elektromobilita_10_2026_cz.pdf
+    checked: "2026-11-29"
+    note: Ceník platný od 1. 11. 2026.
     rules:
-      - { operators: [cez], kind: AC, kwh: 9.9 }
-      - { operators: [cez], kind: DC, kwh: 13.9 }
+      - { operators: [cez], maxKw: 49, kwh: 9.90, idleAfter: 480, idle: 2 }
+      - { operators: [cez], maxKw: 149, kwh: 12.90, idleAfter: 90, idle: 2 }
+      - { operators: [cez], kwh: 15.90, idleAfter: 45, idle: 2 }
 
-  - id: cez-customer
-    name: ČEZ – zákazník ČEZ Prodej
-    provider: ČEZ
-    kind: app
-    requires: Odběr elektřiny v domácnosti od ČEZ
-    rules:
-      - { operators: [cez], kind: AC, kwh: 8.9 }
-      - { operators: [cez], kind: DC, kwh: 12.4 }
-
-  - id: cez-sub
-    name: ČEZ – měsíční tarif
+  - id: cez-standard
+    name: Standard
     provider: ČEZ
     kind: subscription
-    monthlyFee: 199
+    monthlyFee: 100
+    source: https://www.futurego.cz/webpublic/file/edee/futurego/prilohy/smlouvy/cenik_elektromobilita_10_2026_cz.pdf
+    checked: "2026-11-29"
     rules:
-      - { operators: [cez], kind: AC, kwh: 7.9 }
-      - { operators: [cez], kind: DC, kwh: 10.9 }
+      - { operators: [cez], maxKw: 49, kwh: 9.90, idleAfter: 480, idle: 2 }
+      - { operators: [cez], maxKw: 149, kwh: 12.40, idleAfter: 90, idle: 2 }
+      - { operators: [cez], kwh: 12.40, idleAfter: 45, idle: 2 }
 
-  # ======== E.ON ========
+  - id: cez-premium
+    name: Premium
+    provider: ČEZ
+    kind: subscription
+    monthlyFee: 300
+    source: https://www.futurego.cz/webpublic/file/edee/futurego/prilohy/smlouvy/cenik_elektromobilita_10_2026_cz.pdf
+    checked: "2026-11-29"
+    rules:
+      - { operators: [cez], maxKw: 49, kwh: 9.90, idleAfter: 480, idle: 2 }
+      - { operators: [cez], maxKw: 149, kwh: 11.40, idleAfter: 90, idle: 2 }
+      - { operators: [cez], kwh: 11.40, idleAfter: 45, idle: 2 }
+
+  # ================================================================ E.ON Drive
+  # Skupina podle max. výkonu bodu: 1 = do 100 kW, 2 = 101–200 kW, 3 = 201–400 kW.
+  # Den 8:00–20:00, noc 20:00–8:00; cena se mění i během probíhajícího dobíjení.
   - id: adhoc-eon
-    name: Bez registrace
+    name: Neregistrovaný (QR / terminál)
     provider: E.ON
     kind: adhoc
+    source: https://www.eon-drive.cz/wp-content/uploads/2026/06/2606_Cenik-dobijeni-E.ON-Drive.pdf
+    checked: "2026-11-29"
+    note: Ceník platný od 18. 6. 2026. Web eon-drive.cz uvádí pro skupinu 3 přes den 20,00 Kč, PDF 19,90 Kč.
     rules:
-      - { operators: [eon], kind: AC, kwh: 11.5 }
-      - { operators: [eon], kind: DC, kwh: 15.5 }
+      - { operators: [eon], maxKw: 100, when: { hours: "20:00-08:00" }, kwh: 8.50 }
+      - { operators: [eon], maxKw: 200, when: { hours: "20:00-08:00" }, kwh: 11.00, idleAfter: 60, idle: 2 }
+      - { operators: [eon], when: { hours: "20:00-08:00" }, kwh: 14.00, idleAfter: 30, idle: 2 }
+      - { operators: [eon], kind: AC, maxKw: 100, kwh: 10.50, idleAfter: 480, idle: 2 }
+      - { operators: [eon], maxKw: 100, kwh: 10.50, idleAfter: 120, idle: 2 }
+      - { operators: [eon], maxKw: 200, kwh: 14.50, idleAfter: 60, idle: 2 }
+      - { operators: [eon], kwh: 19.90, idleAfter: 30, idle: 2 }
 
   - id: eon-app
-    name: E.ON Drive – aplikace / karta
+    name: Registrovaný (aplikace / RFID)
     provider: E.ON
     kind: app
+    source: https://www.eon-drive.cz/wp-content/uploads/2026/06/2606_Cenik-dobijeni-E.ON-Drive.pdf
+    checked: "2026-11-29"
+    note: Ceník platný od 18. 6. 2026. Registrace i první RFID karta zdarma.
     rules:
-      # Ukázka nočního pásma – ověřit, zda a kde E.ON noční ceny skutečně nabízí.
-      - { operators: [eon], kind: DC, when: { hours: "22:00-06:00" }, kwh: 9.9 }
-      - { operators: [eon], kind: AC, when: { hours: "22:00-06:00" }, kwh: 7.9 }
-      - { operators: [eon], kind: AC, kwh: 9.5 }
-      - { operators: [eon], kind: DC, minKw: 100, kwh: 13.9 }
-      - { operators: [eon], kind: DC, kwh: 12.5 }
+      - { operators: [eon], maxKw: 100, when: { hours: "20:00-08:00" }, kwh: 8.00 }
+      - { operators: [eon], maxKw: 200, when: { hours: "20:00-08:00" }, kwh: 10.00, idleAfter: 60, idle: 2 }
+      - { operators: [eon], when: { hours: "20:00-08:00" }, kwh: 12.00, idleAfter: 30, idle: 2 }
+      - { operators: [eon], kind: AC, maxKw: 100, kwh: 9.50, idleAfter: 480, idle: 2 }
+      - { operators: [eon], maxKw: 100, kwh: 9.50, idleAfter: 120, idle: 2 }
+      - { operators: [eon], maxKw: 200, kwh: 13.00, idleAfter: 60, idle: 2 }
+      - { operators: [eon], kwh: 16.90, idleAfter: 30, idle: 2 }
 
-  # ======== Tesla ========
+  # ================================================================ MOL Plugee
+  # NORMAL (AC) do 25 kW, RAPID (DC) do 99 kW, ULTRA 100 kW a více. Po 30 min 0,50 Kč/min.
+  - id: adhoc-mol
+    name: Bez registrace (aplikace / web)
+    provider: MOL
+    kind: adhoc
+    source: https://molplugee.cz/cz/ceny
+    checked: "2026-11-29"
+    note: Při platbě na pokladně čerpací stanice platí balíčky 16–17,5 Kč/kWh.
+    rules:
+      - { operators: [mol], kind: AC, kwh: 10.00, idleAfter: 30, idle: 0.5 }
+      - { operators: [mol], maxKw: 99, kwh: 14.50, idleAfter: 30, idle: 0.5 }
+      - { operators: [mol], kwh: 15.50, idleAfter: 30, idle: 0.5 }
+
+  - id: mol-plugee
+    name: Registrace (aplikace)
+    provider: MOL
+    kind: app
+    source: https://molplugee.cz/cz/ceny
+    checked: "2026-11-29"
+    rules:
+      - { operators: [mol], kind: AC, kwh: 8.30, idleAfter: 30, idle: 0.5 }
+      - { operators: [mol], maxKw: 99, kwh: 13.00, idleAfter: 30, idle: 0.5 }
+      - { operators: [mol], kwh: 14.00, idleAfter: 30, idle: 0.5 }
+
+  # ================================================================ Teplárny Brno (E-mobilita Brno)
+  # Blokační poplatek jen 7:00–19:00 (AC po 240 min, DC po 60 min, 1 Kč/min); v noci 720 volných minut.
+  - id: adhoc-tbr
+    name: Neregistrovaný
+    provider: Teplárny Brno
+    kind: adhoc
+    source: https://www.emobilitabrno.cz/cs/cenik-dobijeni
+    checked: "2026-11-29"
+    note: Ceník platný od 1. 7. 2025.
+    rules:
+      - { operators: [tbr], kind: AC, kwh: 13.00 }
+      - { operators: [tbr], kind: DC, kwh: 17.80 }
+
+  - id: tbr-app
+    name: Registrace (aplikace E-mobilita TB / RFID)
+    provider: Teplárny Brno
+    kind: app
+    source: https://www.emobilitabrno.cz/cs/cenik-dobijeni
+    checked: "2026-11-29"
+    note: Ceník platný od 1. 7. 2025. Nový HUB Červený mlýn má od 1. 12. 2026 do 31. 1. 2027 zaváděcí cenu 9,90 Kč/kWh (zatím nezahrnuto).
+    rules:
+      - { operators: [tbr], kind: AC, when: { hours: "07:00-19:00" }, kwh: 8.30, idleAfter: 240, idle: 1 }
+      - { operators: [tbr], kind: AC, kwh: 8.30 }
+      - { operators: [tbr], kind: DC, place: "Špitálka|Cimburkova", when: { hours: "07:00-19:00" }, kwh: 10.50, idleAfter: 60, idle: 1 }
+      - { operators: [tbr], kind: DC, place: "Špitálka|Cimburkova", kwh: 10.50 }
+      - { operators: [tbr], kind: DC, place: "Vaňkov|Olympia|Šumavská", when: { hours: "07:00-19:00" }, kwh: 12.50, idleAfter: 60, idle: 1 }
+      - { operators: [tbr], kind: DC, place: "Vaňkov|Olympia|Šumavská", kwh: 12.50 }
+
+  # ================================================================ Neověřené (jen sekundární zdroje)
+  # Zdroj: autohled.cz – Ceny nabíjení elektromobilů v Česku 2026 (poslední kontrola 5. 10. 2026).
   - id: tesla-nonowner
-    name: Aplikace Tesla, bez členství
+    name: Vůz jiné značky (bez členství)
     provider: Tesla
     kind: adhoc
-    note: Ceny Superchargerů se liší podle lokality a denní doby – zde zjednodušeno.
+    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
+    note: Orientačně (data z 02/2026); ceny se liší podle lokality, platná je cena v aplikaci Tesla. Mimo špičku 22–9 h.
     rules:
-      - { operators: [tesla], when: { hours: "16:00-20:00" }, kwh: 14.9, idleAfter: 5, idle: 10 }
-      - { operators: [tesla], when: { hours: "00:00-06:00" }, kwh: 10.9, idleAfter: 5, idle: 10 }
-      - { operators: [tesla], kwh: 12.9, idleAfter: 5, idle: 10 }
-
-  - id: tesla-membership
-    name: Členství Supercharger
-    provider: Tesla
-    kind: subscription
-    monthlyFee: 299
-    note: Ceny Superchargerů se liší podle lokality a denní doby – zde zjednodušeno.
-    rules:
-      - { operators: [tesla], when: { hours: "16:00-20:00" }, kwh: 11.5, idleAfter: 5, idle: 10 }
-      - { operators: [tesla], when: { hours: "00:00-06:00" }, kwh: 8.5, idleAfter: 5, idle: 10 }
-      - { operators: [tesla], kwh: 9.9, idleAfter: 5, idle: 10 }
+      - { operators: [tesla], when: { hours: "22:00-09:00" }, kwh: 8.45 }
+      - { operators: [tesla], kwh: 13.20 }
 
   - id: tesla-owner
     name: Majitel Tesly
     provider: Tesla
     kind: app
     requires: Vlastníte vůz Tesla
-    note: Ceny Superchargerů se liší podle lokality a denní doby – zde zjednodušeno.
+    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
+    note: Orientačně (data z 02/2026); ceny se liší podle lokality, platná je cena v aplikaci Tesla. Mimo špičku 22–9 h.
     rules:
-      - { operators: [tesla], when: { hours: "16:00-20:00" }, kwh: 11.5, idleAfter: 5, idle: 10 }
-      - { operators: [tesla], when: { hours: "00:00-06:00" }, kwh: 8.5, idleAfter: 5, idle: 10 }
-      - { operators: [tesla], kwh: 9.9, idleAfter: 5, idle: 10 }
+      - { operators: [tesla], when: { hours: "22:00-09:00" }, kwh: 6.00 }
+      - { operators: [tesla], kwh: 9.50 }
 
-  # ======== IONITY ========
   - id: adhoc-ionity
-    name: Bez registrace / aplikace IONITY
+    name: IONITY Direct (bez registrace)
     provider: IONITY
     kind: adhoc
+    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
+    note: Uvedeno „od 21 Kč/kWh“.
     rules:
-      - { operators: [ionity], kwh: 17.9 }
+      - { operators: [ionity], kwh: 21.00 }
 
-  - id: ionity-passport
-    name: IONITY Passport
+  - id: ionity-app
+    name: Aplikace IONITY (bez předplatného)
+    provider: IONITY
+    kind: app
+    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
+    note: Uvedeno „od 19,95 Kč/kWh“.
+    rules:
+      - { operators: [ionity], kwh: 19.95 }
+
+  - id: ionity-motion
+    name: IONITY Motion
     provider: IONITY
     kind: subscription
-    monthlyFee: 299
+    monthlyFee: 142
+    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
     rules:
-      - { operators: [ionity], kwh: 10.9 }
+      - { operators: [ionity], kwh: 15.00 }
 
-  # ======== Ostatní provozovatelé ========
-  - id: tbr-app
-    name: Aplikace
-    provider: Teplárny Brno
-    kind: app
+  - id: ionity-power
+    name: IONITY Power
+    provider: IONITY
+    kind: subscription
+    monthlyFee: 305
+    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
     rules:
-      - { operators: [tbr], kind: AC, kwh: 8.9 }
-      - { operators: [tbr], kind: DC, kwh: 11.9 }
+      - { operators: [ionity], kwh: 12.00 }
+
+  - id: adhoc-shell
+    name: Bez registrace (stanice Shell)
+    provider: Shell
+    kind: adhoc
+    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
+    note: Cena se liší podle lokality; blokace 500 Kč na kartě.
+    rules:
+      - { operators: [shell], place: "Kostelec nad Labem|Ústí n", kwh: 10.00 }
+      - { operators: [shell], kwh: 15.00 }
 
   - id: lidl-plus
     name: Lidl Plus
     provider: Lidl
     kind: app
+    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
+    note: Data z roku 2024, neověřeno. Nabíjení jen v otevírací době prodejny.
     rules:
-      - { operators: [lidl], kind: AC, kwh: 7.9 }
-      - { operators: [lidl], kind: DC, kwh: 9.9 }
+      - { operators: [lidl], kind: AC, kwh: 7.00 }
+      - { operators: [lidl], kind: DC, kwh: 10.00 }
 
-  - id: mol-plugee
-    name: MOL Plugee – aplikace
-    provider: MOL
-    kind: app
-    rules:
-      - { operators: [mol], kind: AC, kwh: 10.9 }
-      - { operators: [mol], kind: DC, kwh: 13.9 }
-
-  - id: orlen-app
-    name: ORLEN Charge – aplikace
-    provider: ORLEN
-    kind: app
-    rules:
-      - { operators: [orlen], kind: AC, kwh: 10.9 }
-      - { operators: [orlen], kind: DC, kwh: 13.9 }
-
-  - id: chargee-app
-    name: Aplikace
-    provider: Chargee
-    kind: app
-    rules:
-      - { operators: [chargee], kind: AC, kwh: 10.9 }
-      - { operators: [chargee], kind: DC, kwh: 13.9 }
-
-  - id: shell-adhoc
-    name: Bez registrace (stanice Shell)
-    provider: Shell
-    kind: adhoc
-    rules:
-      - { operators: [shell], kind: AC, kwh: 11.9 }
-      - { operators: [shell], kind: DC, kwh: 14.9 }
+  # Bez dostupného ceníku (zatím bez plánů): ORLEN Charge, Chargee, innogy, EVMAPA, Eurocharge (cena jen na displeji),
+  # Statutární město Ostrava.

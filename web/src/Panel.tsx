@@ -108,7 +108,17 @@ export function Filters({
 
 // ---------------------------------------------------------------- results
 
-export function Results({ ranked, s, onSelect }: { ranked: Ranked[]; s: Settings; onSelect: (id: string) => void }) {
+export function Results({
+  ranked,
+  s,
+  t,
+  onSelect,
+}: {
+  ranked: Ranked[]
+  s: Settings
+  t: LocalTime
+  onSelect: (id: string) => void
+}) {
   if (!ranked.length)
     return (
       <p className="empty">
@@ -133,7 +143,9 @@ export function Results({ ranked, s, onSelect }: { ranked: Ranked[]; s: Settings
               </div>
               <div className="sub">
                 {r.best.plan.provider} – {r.best.plan.name} <Unverified plan={r.best.plan} />
-                {r.best.rule.when && <span className="badge">časové pásmo</span>}
+                {daySchedule(r.best.plan, r.site, r.best.conn, t.day).filter((x) => x.kwh !== undefined).length > 1 && (
+                  <span className="badge">mění se během dne</span>
+                )}
                 {ex.map((e) => (
                   <span key={e} className="badge">
                     {e}
