@@ -20,10 +20,7 @@ export default function App() {
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
-    Promise.all([
-      fetch('data/stations.json').then((r) => r.json()),
-      fetch('data/tariffs.json').then((r) => r.json()),
-    ])
+    Promise.all([fetch('data/stations.json').then((r) => r.json()), fetch('data/tariffs.json').then((r) => r.json())])
       .then(([s, t]) => {
         setStations(s)
         setTariffs(t)
@@ -38,6 +35,12 @@ export default function App() {
   }, [])
 
   useEffect(() => saveSettings(settings), [settings])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSelectedId(undefined)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }))
   const t = useMemo(() => localTime(when ?? now), [when, now])
@@ -70,8 +73,6 @@ export default function App() {
         {error && <p className="note">Nepodařilo se načíst data: {error}</p>}
         {!stations || !tariffs ? (
           !error && <p className="empty">Načítám nabíječky…</p>
-        ) : selected ? (
-          <Detail site={selected} tariffs={tariffs} s={settings} t={t} onClose={() => setSelectedId(undefined)} />
         ) : (
           <>
             <nav className="tabs">
@@ -82,17 +83,17 @@ export default function App() {
                 Moje karty
               </button>
             </nav>
-            {tab === 'results' ? (
-              <>
-                <Filters s={settings} set={set} when={when} setWhen={setWhen} now={now} />
-                <p className="muted small hint">
-                  Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.
-                </p>
-                <Results ranked={ranked} s={settings} t={t} onSelect={setSelectedId} />
-              </>
-            ) : (
+            {/* Both tabs stay mounted so the list keeps its scroll position. */}
+            <div hidden={tab !== 'results'}>
+              <Filters s={settings} set={set} when={when} setWhen={setWhen} now={now} />
+              <p className="muted small hint">
+                Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.
+              </p>
+              <Results ranked={ranked} s={settings} t={t} selectedId={selectedId} onSelect={setSelectedId} />
+            </div>
+            <div hidden={tab !== 'settings'}>
               <SettingsView s={settings} set={set} tariffs={tariffs} />
-            )}
+            </div>
             <footer className="muted small">
               {stations.meta.count} lokalit · data {new Date(stations.meta.generated).toLocaleDateString('cs-CZ')} ·{' '}
               {stations.meta.sources.join(' · ')}
@@ -100,6 +101,18 @@ export default function App() {
           </>
         )}
       </aside>
+      {selected && tariffs && (
+        <section className="detailpane">
+          <Detail
+            key={selected.id}
+            site={selected}
+            tariffs={tariffs}
+            s={settings}
+            t={t}
+            onClose={() => setSelectedId(undefined)}
+          />
+        </section>
+      )}
       <MapView
         sites={stations?.sites ?? []}
         ranked={ranked}
@@ -107,6 +120,7 @@ export default function App() {
         radiusKm={settings.radiusKm}
         selectedId={selectedId}
         recenter={recenter}
+        detailOpen={!!selected}
         onSelect={setSelectedId}
         onOrigin={setOrigin}
       />

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import type { Connector, ConnType, Plan, Settings, Site, Tariffs } from './types'
 import {
   connAllowed,
@@ -112,51 +112,77 @@ export function Results({
   ranked,
   s,
   t,
+  selectedId,
   onSelect,
 }: {
   ranked: Ranked[]
   s: Settings
   t: LocalTime
+  selectedId?: string
   onSelect: (id: string) => void
 }) {
+  const list = useRef<HTMLOListElement>(null)
+  // Bring the selected station into view (e.g. after clicking it on the map), without jumping if visible.
+  useEffect(() => {
+    if (selectedId)
+      list.current
+        ?.querySelector(`[data-id="${CSS.escape(selectedId)}"]`)
+        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [selectedId])
+  const missing = selectedId && !ranked.some((r) => r.site.id === selectedId)
+  const note = missing && (
+    <p className="note small">
+      Vybraná stanice není v seznamu – je mimo okruh nebo pro ni s vašimi kartami neznáme cenu.
+    </p>
+  )
   if (!ranked.length)
     return (
-      <p className="empty">
-        V okruhu {s.radiusKm} km není nabíječka, kterou umíte zaplatit. Zvětšete okruh, snižte požadovaný výkon nebo
-        přidejte registrace v Nastavení.
-      </p>
+      <>
+        {note}
+        <p className="empty">
+          V okruhu {s.radiusKm} km není nabíječka, kterou umíte zaplatit. Zvětšete okruh, snižte požadovaný výkon nebo
+          přidejte registrace v Nastavení.
+        </p>
+      </>
     )
   return (
-    <ol className="results">
-      {ranked.slice(0, 40).map((r) => {
-        const ex = extras(r.best.rule)
-        return (
-          <li key={r.site.id} onClick={() => onSelect(r.site.id)}>
-            <div className="price">
-              <b>{fmtKwh(r.best.rule.kwh)}</b>
-              <span>Kč/kWh</span>
-            </div>
-            <div className="grow">
-              <div className="title">{siteTitle(r.site)}</div>
-              <div className="sub">
-                {connLabel(r.best.conn)} · {r.site.opName ?? 'Neznámý provozovatel'} · {r.distKm.toFixed(1)} km
+    <>
+      {note}
+      <ol className="results" ref={list}>
+        {ranked.map((r) => {
+          const ex = extras(r.best.rule)
+          return (
+            <li
+              key={r.site.id}
+              data-id={r.site.id}
+              className={r.site.id === selectedId ? 'sel' : ''}
+              onClick={() => onSelect(r.site.id)}
+            >
+              <div className="price">
+                <b>{fmtKwh(r.best.rule.kwh)}</b>
+                <span>Kč/kWh</span>
               </div>
-              <div className="sub">
-                {r.best.plan.provider} – {r.best.plan.name} <Unverified plan={r.best.plan} />
-                {daySchedule(r.best.plan, r.site, r.best.conn, t.day).filter((x) => x.kwh !== undefined).length > 1 && (
-                  <span className="badge">mění se během dne</span>
-                )}
-                {ex.map((e) => (
-                  <span key={e} className="badge">
-                    {e}
-                  </span>
-                ))}
+              <div className="grow">
+                <div className="title">{siteTitle(r.site)}</div>
+                <div className="sub">
+                  {connLabel(r.best.conn)} · {r.site.opName ?? 'Neznámý provozovatel'} · {r.distKm.toFixed(1)} km
+                </div>
+                <div className="sub">
+                  {r.best.plan.provider} – {r.best.plan.name} <Unverified plan={r.best.plan} />
+                  {daySchedule(r.best.plan, r.site, r.best.conn, t.day).filter((x) => x.kwh !== undefined).length >
+                    1 && <span className="badge">mění se během dne</span>}
+                  {ex.map((e) => (
+                    <span key={e} className="badge">
+                      {e}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
-          </li>
-        )
-      })}
-    </ol>
+            </li>
+          )
+        })}
+      </ol>
+    </>
   )
 }
 
@@ -205,17 +231,23 @@ export function Detail({
 
   return (
     <div className="detail">
-      <button className="link" onClick={onClose}>
-        ← zpět na seznam
-      </button>
-      <h2>{siteTitle(site)}</h2>
+      <div className="dhead">
+        <h2>{siteTitle(site)}</h2>
+        <button className="close" onClick={onClose} title="Zavřít detail" aria-label="Zavřít detail">
+          ✕
+        </button>
+      </div>
       <p className="sub">
         {site.opName ?? 'Neznámý provozovatel'}
         {site.hours && ` · ${site.hours}`} · {site.points} nabíjecí{site.points === 1 ? ' bod' : 'ch bodů'}
       </p>
       <p className="sub">
         {[site.addr, site.city].filter(Boolean).join(', ')}{' '}
-        <a href={`https://www.google.com/maps/dir/?api=1&destination=${site.lat},${site.lon}`} target="_blank" rel="noreferrer">
+        <a
+          href={`https://www.google.com/maps/dir/?api=1&destination=${site.lat},${site.lon}`}
+          target="_blank"
+          rel="noreferrer"
+        >
           navigovat
         </a>
       </p>
@@ -232,7 +264,11 @@ export function Detail({
 
       {better && (
         <p className="tip">
-          💡 S plánem <b>{better.p.provider} – {better.p.name}</b> byste tu teď platili {fmtKwh(better.r.kwh)} Kč/kWh
+          💡 S plánem{' '}
+          <b>
+            {better.p.provider} – {better.p.name}
+          </b>{' '}
+          byste tu teď platili {fmtKwh(better.r.kwh)} Kč/kWh
           {Number.isFinite(bestMine) ? ` místo ${fmtKwh(bestMine)}` : ''}.
           {better.p.requires && <span className="muted"> (podmínka: {better.p.requires})</span>}
         </p>
@@ -327,7 +363,11 @@ export function SettingsView({
         <div className="row">
           {(['ccs', 'type2', 'chademo', 'tesla', 'type1'] as ConnType[]).map((t) => (
             <label key={t} className="check">
-              <input type="checkbox" checked={s.connectors.includes(t)} onChange={(e) => toggleConn(t, e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={s.connectors.includes(t)}
+                onChange={(e) => toggleConn(t, e.target.checked)}
+              />
               {CONN_LABEL[t]}
             </label>
           ))}
@@ -344,7 +384,11 @@ export function SettingsView({
             <div className="pname">{provider}</div>
             {plans.map((p) => (
               <label key={p.id} className="check top">
-                <input type="checkbox" checked={s.plans.includes(p.id)} onChange={(e) => toggle(p.id, e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={s.plans.includes(p.id)}
+                  onChange={(e) => toggle(p.id, e.target.checked)}
+                />
                 <span>
                   {p.name}
                   {p.monthlyFee ? <span className="badge">{p.monthlyFee} Kč/měs</span> : null}

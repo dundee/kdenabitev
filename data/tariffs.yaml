@@ -296,29 +296,47 @@ plans:
       - { operators: [tbr], kind: DC, place: "Vaňkov|Olympia|Šumavská", when: { hours: "07:00-19:00" }, kwh: 12.50, idleAfter: 60, idle: 1 }
       - { operators: [tbr], kind: DC, place: "Vaňkov|Olympia|Šumavská", kwh: 12.50 }
 
-  # ================================================================ Neověřené (jen sekundární zdroje)
-  # Zdroj: autohled.cz – Ceny nabíjení elektromobilů v Česku 2026 (poslední kontrola 5. 10. 2026).
+  # ================================================================ Tesla
+  # Peak pricing ze Superchargeru Čestlice (screenshot z aplikace, 29. 11. 2026).
   - id: tesla-nonowner
     name: Vůz jiné značky (bez členství)
     provider: Tesla
     kind: adhoc
-    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
-    note: Orientačně (data z 02/2026); ceny se liší podle lokality, platná je cena v aplikaci Tesla. Mimo špičku 22–9 h.
+    source: aplikace Tesla – Supercharger Čestlice
+    checked: "2026-11-29"
+    note: Ceny ze Superchargeru Čestlice; ostatní lokality se mírně liší, platná je cena v aplikaci Tesla.
     rules:
-      - { operators: [tesla], when: { hours: "22:00-09:00" }, kwh: 8.45 }
-      - { operators: [tesla], kwh: 13.20 }
+      - { operators: [tesla], when: { hours: "22:00-08:00" }, kwh: 10.50, idle: 10 }
+      - { operators: [tesla], when: { hours: "12:00-18:00" }, kwh: 23.60, idle: 10 }
+      - { operators: [tesla], kwh: 21.20, idle: 10 }
 
   - id: tesla-owner
     name: Majitel Tesly
     provider: Tesla
     kind: app
     requires: Vlastníte vůz Tesla
-    source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
-    note: Orientačně (data z 02/2026); ceny se liší podle lokality, platná je cena v aplikaci Tesla. Mimo špičku 22–9 h.
+    source: aplikace Tesla – Supercharger Čestlice
+    checked: "2026-11-29"
+    note: Ceny ze Superchargeru Čestlice; ostatní lokality se mírně liší, platná je cena v aplikaci Tesla.
     rules:
-      - { operators: [tesla], when: { hours: "22:00-09:00" }, kwh: 6.00 }
-      - { operators: [tesla], kwh: 9.50 }
+      - { operators: [tesla], when: { hours: "22:00-08:00" }, kwh: 6.60, idle: 10 }
+      - { operators: [tesla], when: { hours: "12:00-18:00" }, kwh: 14.90, idle: 10 }
+      - { operators: [tesla], kwh: 13.40, idle: 10 }
 
+  - id: tesla-membership
+    name: Členství Supercharger
+    provider: Tesla
+    kind: subscription
+    source: aplikace Tesla – Supercharger Čestlice
+    checked: "2026-11-29"
+    note: Členové platí stejně jako vozy Tesla (Čestlice). Výši měsíčního poplatku je potřeba doplnit.
+    rules:
+      - { operators: [tesla], when: { hours: "22:00-08:00" }, kwh: 6.60, idle: 10 }
+      - { operators: [tesla], when: { hours: "12:00-18:00" }, kwh: 14.90, idle: 10 }
+      - { operators: [tesla], kwh: 13.40, idle: 10 }
+
+  # ================================================================ Neověřené (jen sekundární zdroje)
+  # Zdroj: autohled.cz – Ceny nabíjení elektromobilů v Česku 2026 (poslední kontrola 5. 10. 2026).
   - id: adhoc-ionity
     name: IONITY Direct (bez registrace)
     provider: IONITY

@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Map as MLMap, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource, type MapLayerMouseEvent, type MapMouseEvent } from 'maplibre-gl'
+import {
+  Map as MLMap,
+  Marker,
+  NavigationControl,
+  setWorkerUrl,
+  type GeoJSONSource,
+  type MapLayerMouseEvent,
+  type MapMouseEvent,
+} from 'maplibre-gl'
 import type { Feature, FeatureCollection } from 'geojson'
 import 'maplibre-gl/dist/maplibre-gl.css'
 // MapLibre v6 resolves its worker relative to its own module, which bundlers break; let Vite bundle and serve it.
@@ -8,6 +16,8 @@ import type { LatLon, Site } from './types'
 import { fmtKwh, type Ranked } from './pricing'
 
 setWorkerUrl(workerUrl)
+
+const DETAIL_W = 400 // keep in sync with .detailpane width
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron'
 
@@ -18,6 +28,7 @@ interface Props {
   radiusKm: number
   selectedId?: string
   recenter: number // bump to fly to origin
+  detailOpen: boolean // detail pane covers the left edge of the map on wide screens
   onSelect: (id: string) => void
   onOrigin: (p: LatLon) => void
 }
@@ -66,10 +77,33 @@ function circle(origin: LatLon, km: number): Feature {
   return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] }, properties: {} }
 }
 
-export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter, onSelect, onOrigin }: Props) {
+/** True when the layout is side-by-side (detail pane overlaps the map), see index.css. */
+function useWide() {
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 761px)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 761px)')
+    const on = () => setWide(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return wide
+}
+
+export function MapView({
+  sites,
+  ranked,
+  origin,
+  radiusKm,
+  selectedId,
+  recenter,
+  detailOpen,
+  onSelect,
+  onOrigin,
+}: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<MLMap | null>(null)
   const [loaded, setLoaded] = useState(false)
+  const wide = useWide()
   const originMarker = useRef<Marker | null>(null)
   const cb = useRef({ onSelect, onOrigin })
   useEffect(() => {
@@ -97,8 +131,18 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
 
     m.on('load', () => {
       m.addSource('radius', { type: 'geojson', data: circle(origin, radiusKm) })
-      m.addLayer({ id: 'radius-fill', type: 'fill', source: 'radius', paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.04 } })
-      m.addLayer({ id: 'radius-line', type: 'line', source: 'radius', paint: { 'line-color': '#2563eb', 'line-opacity': 0.35, 'line-dasharray': [2, 2] } })
+      m.addLayer({
+        id: 'radius-fill',
+        type: 'fill',
+        source: 'radius',
+        paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.04 },
+      })
+      m.addLayer({
+        id: 'radius-line',
+        type: 'line',
+        source: 'radius',
+        paint: { 'line-color': '#2563eb', 'line-opacity': 0.35, 'line-dasharray': [2, 2] },
+      })
 
       m.addSource('sites', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
       m.addLayer({
@@ -107,7 +151,15 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
         source: 'sites',
         layout: { 'circle-sort-key': ['get', 'order'] },
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 7, ['case', ['<', ['get', 'rel'], 0], 2, 4], 14, ['case', ['<', ['get', 'rel'], 0], 5, 9]],
+          'circle-radius': [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            7,
+            ['case', ['<', ['get', 'rel'], 0], 2, 4],
+            14,
+            ['case', ['<', ['get', 'rel'], 0], 5, 9],
+          ],
           'circle-color': [
             'case',
             ['<', ['get', 'rel'], 0],
@@ -165,12 +217,20 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recenter])
 
+  // Keep the selected station visible: reserve space for the detail pane and pan to the station if needed.
   useEffect(() => {
+    const m = map.current
+    if (!m) return
+    const padding = { left: detailOpen && wide ? DETAIL_W : 0, top: 0, right: 0, bottom: 0 }
     const s = sites.find((x) => x.id === selectedId)
-    if (s && map.current && !map.current.getBounds().contains([s.lon, s.lat])) {
-      map.current.easeTo({ center: [s.lon, s.lat] })
+    const visible = (lon: number, lat: number) => {
+      const p = m.project([lon, lat])
+      const c = m.getContainer()
+      return p.x > padding.left + 20 && p.x < c.clientWidth - 20 && p.y > 20 && p.y < c.clientHeight - 20
     }
-  }, [selectedId, sites])
+    if (s && !visible(s.lon, s.lat)) m.easeTo({ center: [s.lon, s.lat], padding, duration: 400 })
+    else m.easeTo({ padding, duration: 300 })
+  }, [selectedId, sites, detailOpen, wide])
 
   return <div ref={el} className="map" />
 }
