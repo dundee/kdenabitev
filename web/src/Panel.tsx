@@ -17,8 +17,6 @@ const CONN_LABEL: Record<ConnType, string> = {
   ccs: 'CCS',
   chademo: 'CHAdeMO',
   type2: 'Type 2',
-  type1: 'Type 1',
-  tesla: 'Tesla',
   schuko: 'Schuko',
   other: 'jiný',
 }
@@ -290,7 +288,7 @@ export function SettingsView({
     <div className="settings">
       <Section title="Konektory, které můžu použít">
         <div className="row">
-          {(['ccs', 'type2', 'chademo', 'tesla', 'type1'] as ConnType[]).map((t) => (
+          {(['ccs', 'type2', 'chademo'] as ConnType[]).map((t) => (
             <label key={t} className="check">
               <input
                 type="checkbox"

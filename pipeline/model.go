@@ -2,7 +2,7 @@ package main
 
 // Connector is one plug type at a site, aggregated across charge points.
 type Connector struct {
-	Type  string  `json:"t"`  // ccs | chademo | type2 | type1 | tesla | schuko | other
+	Type  string  `json:"t"`  // ccs | chademo | type2 | schuko | other
 	Kind  string  `json:"k"`  // AC | DC
 	KW    float64 `json:"kw"` // nominal max power per connector
 	Count int     `json:"n"`

@@ -135,12 +135,8 @@ func normConnector(s string) string {
 		return "ccs"
 	case strings.Contains(s, "chademo"):
 		return "chademo"
-	case strings.Contains(s, "tesla") || strings.Contains(s, "nacs"):
-		return "tesla"
 	case strings.Contains(s, "typ2") || strings.Contains(s, "type2") || strings.Contains(s, "mennekes"):
 		return "type2"
-	case strings.Contains(s, "typ1") || strings.Contains(s, "type1"):
-		return "type1"
 	case strings.Contains(s, "schuko") || strings.Contains(s, "230"):
 		return "schuko"
 	}

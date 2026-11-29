@@ -1,4 +1,4 @@
-export type ConnType = 'ccs' | 'chademo' | 'type2' | 'type1' | 'tesla' | 'schuko' | 'other'
+export type ConnType = 'ccs' | 'chademo' | 'type2' | 'schuko' | 'other'
 export type Kind = 'AC' | 'DC'
 export type Weekday = 'mo' | 'tu' | 'we' | 'th' | 'fr' | 'sa' | 'su'
 

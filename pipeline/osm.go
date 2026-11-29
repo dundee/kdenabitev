@@ -59,8 +59,6 @@ var socketKeys = map[string]string{
 	"chademo":                "chademo",
 	"type2":                  "type2",
 	"type2_cable":            "type2",
-	"type1":                  "type1",
-	"tesla_supercharger":     "tesla",
 	"tesla_supercharger_ccs": "ccs",
 	"schuko":                 "schuko",
 }
