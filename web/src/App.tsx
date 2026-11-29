@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { LatLon, Settings, StationsFile, Tariffs } from './types'
 import { loadSettings, saveSettings } from './settings'
 import { localTime, rankSites } from './pricing'
@@ -6,7 +6,7 @@ import { MapView, type Insets } from './MapView'
 import { Detail, Results, SettingsView } from './Panel'
 import { FilterChips, Filters } from './Filters'
 import { loadOrigin, saveOrigin, shouldAutoLocate, useInstall } from './pwa'
-import { SHEET_HIDDEN, SHEET_PEEK, useSheet, useWide } from './hooks'
+import { SHEET_HIDDEN, SHEET_PEEK, useSheet, useWide, type SheetPos } from './hooks'
 
 const PRAGUE: LatLon = { lat: 50.0755, lon: 14.4378 }
 const DETAIL_W = 400 // keep in sync with .detailpane width in index.css
@@ -28,6 +28,8 @@ export default function App() {
   const install = useInstall()
   const wide = useWide()
   const sheet = useSheet()
+  // Sheet position before it was lifted automatically to show a detail; restored when the detail closes.
+  const liftedFrom = useRef<SheetPos | null>(null)
 
   useEffect(() => {
     Promise.all([fetch('data/stations.json').then((r) => r.json()), fetch('data/tariffs.json').then((r) => r.json())])
@@ -110,10 +112,22 @@ export default function App() {
     if (id) pushOverlay()
     setSettingsOpen(false)
     setSelectedId(id)
-    if (id && !wide && (sheet.pos === 'peek' || sheet.pos === 'hidden')) sheet.setPos('half')
+    if (id && !wide && (sheet.pos === 'peek' || sheet.pos === 'hidden')) {
+      liftedFrom.current = sheet.pos
+      sheet.setPos('half')
+    }
   }
 
   const selected = stations?.sites.find((s) => s.id === selectedId)
+
+  // Detail closed (back button, back gesture, Esc): put an auto-lifted sheet back where it was,
+  // unless the user moved it meanwhile.
+  useEffect(() => {
+    if (selectedId || !liftedFrom.current) return
+    if (sheet.pos === 'half') sheet.setPos(liftedFrom.current)
+    liftedFrom.current = null
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId])
 
   // Map area hidden behind panels. On phones the map ends above the collapsed (or hidden) sheet so
   // its attribution stays visible; anything the sheet covers beyond that counts as inset.
