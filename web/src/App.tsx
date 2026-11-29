@@ -1,0 +1,104 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { LatLon, Settings, StationsFile, Tariffs } from './types'
+import { loadSettings, saveSettings } from './settings'
+import { rankSites } from './pricing'
+import { MapView } from './MapView'
+import { Detail, ModeBar, Results, SettingsView } from './Panel'
+
+const PRAGUE: LatLon = { lat: 50.0755, lon: 14.4378 }
+
+export default function App() {
+  const [stations, setStations] = useState<StationsFile>()
+  const [tariffs, setTariffs] = useState<Tariffs>()
+  const [error, setError] = useState<string>()
+  const [settings, setSettings] = useState<Settings>(loadSettings)
+  const [origin, setOrigin] = useState<LatLon>(PRAGUE)
+  const [recenter, setRecenter] = useState(0)
+  const [selectedId, setSelectedId] = useState<string>()
+  const [tab, setTab] = useState<'results' | 'settings'>(() => (loadSettings().plans.length ? 'results' : 'settings'))
+
+  useEffect(() => {
+    Promise.all([
+      fetch('data/stations.json').then((r) => r.json()),
+      fetch('data/tariffs.json').then((r) => r.json()),
+    ])
+      .then(([s, t]) => {
+        setStations(s)
+        setTariffs(t)
+      })
+      .catch((e) => setError(String(e)))
+  }, [])
+
+  useEffect(() => saveSettings(settings), [settings])
+
+  const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }))
+
+  const ranked = useMemo(
+    () => (stations && tariffs ? rankSites(stations.sites, tariffs, settings, origin) : []),
+    [stations, tariffs, settings, origin],
+  )
+
+  const locate = () =>
+    navigator.geolocation?.getCurrentPosition(
+      (p) => {
+        setOrigin({ lat: p.coords.latitude, lon: p.coords.longitude })
+        setRecenter((n) => n + 1)
+      },
+      () => alert('Polohu se nepodařilo zjistit.'),
+    )
+
+  const selected = stations?.sites.find((s) => s.id === selectedId)
+
+  return (
+    <div className="app">
+      <aside className="panel">
+        <header>
+          <h1>⚡ Kde nabít</h1>
+          <button onClick={locate} title="Použít moji polohu">
+            📍 Moje poloha
+          </button>
+        </header>
+        {error && <p className="note">Nepodařilo se načíst data: {error}</p>}
+        {!stations || !tariffs ? (
+          !error && <p className="empty">Načítám nabíječky…</p>
+        ) : selected ? (
+          <Detail site={selected} tariffs={tariffs} s={settings} onClose={() => setSelectedId(undefined)} />
+        ) : (
+          <>
+            <nav className="tabs">
+              <button className={tab === 'results' ? 'on' : ''} onClick={() => setTab('results')}>
+                Doporučení
+              </button>
+              <button className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')}>
+                Auto a karty
+              </button>
+            </nav>
+            {tab === 'results' ? (
+              <>
+                <ModeBar s={settings} set={set} />
+                <p className="muted small hint">Výchozí bod přesunete tažením modrého špendlíku nebo pravým kliknutím do mapy.</p>
+                <Results ranked={ranked} s={settings} onSelect={setSelectedId} />
+              </>
+            ) : (
+              <SettingsView s={settings} set={set} tariffs={tariffs} />
+            )}
+            <footer className="muted small">
+              {stations.meta.count} lokalit · data {new Date(stations.meta.generated).toLocaleDateString('cs-CZ')} ·{' '}
+              {stations.meta.sources.join(' · ')}
+            </footer>
+          </>
+        )}
+      </aside>
+      <MapView
+        sites={stations?.sites ?? []}
+        ranked={ranked}
+        origin={origin}
+        radiusKm={settings.radiusKm}
+        selectedId={selectedId}
+        recenter={recenter}
+        onSelect={setSelectedId}
+        onOrigin={setOrigin}
+      />
+    </div>
+  )
+}
