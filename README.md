@@ -47,6 +47,22 @@ cd web && npm install && npm run dev
 2. Přidejte je do `operators` (regex `match`, např. `'^TNM\|'` pro CPO ID).
 3. Přidejte nebo upravte `plans`. Pipeline soubor validuje (neznámé operátory, duplicitní ID, překlepy v klíčích).
 
+## Mobilní aplikace (PWA)
+
+Web je zároveň instalovatelná aplikace (`vite-plugin-pwa`, konfigurace ve `web/vite.config.ts`):
+
+- **Android:** Chrome nabídne instalaci, případně tlačítko „Instalovat“ v hlavičce.
+- **iPhone:** v Safari Sdílet → Přidat na plochu. Tlačítko v hlavičce zobrazí návod.
+- **Offline:** aplikace je předem uložená v zařízení. Data stanic a ceníků se zobrazí z uložené kopie
+  a na pozadí se stáhnou čerstvá. Mapové dlaždice, které uživatel viděl, se ukládají
+  (max. ~1500 dlaždic ≈ 50 MB, nejstarší se mažou).
+- **Poloha:** na první spuštění se aplikace zeptá; s povolením ji pak použije automaticky.
+  Poslední výchozí bod si pamatuje.
+- **Aktualizace:** nová verze se stáhne na pozadí a projeví se při dalším otevření.
+
+Service worker běží jen v produkčním buildu: `npm run build && npx vite preview`.
+Ikony ve `web/public/icons/` jsou vyrenderované z blesku ve `favicon.svg`.
+
 ## Deploy (Cloudflare Workers)
 
 Web běží na Cloudflare Workers jako statické soubory bez kódu na serveru (`web/wrangler.jsonc`).

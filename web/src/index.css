@@ -134,3 +134,27 @@ input[type='range'] { width: 120px; }
 .grid3 input, .grid2 input { width: 100%; color: var(--fg); }
 .provider { margin: 8px 0; }
 .pname { font-weight: 600; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+
+/* ---------------------------------------------------------------- PWA / mobile */
+.hbtns { display: flex; gap: 6px; }
+.install-help { margin: 8px 16px; }
+.linkbtn { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; font: inherit; }
+
+/* Safe areas (notch, home indicator) when running full-screen; env() is 0 elsewhere. */
+.panel header { padding-top: max(12px, env(safe-area-inset-top)); }
+.panel footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.detail { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+
+@media (max-width: 760px) {
+  /* The map is on top on phones: keep its controls below the status bar / notch. */
+  .maplibregl-ctrl-top-right { margin-top: env(safe-area-inset-top); }
+  .panel header { padding-top: 12px; }
+  /* Bigger touch targets. */
+  .panel header button, .seg button, .tabs button { min-height: 40px; }
+  .seg button { padding: 6px 10px; }
+  .check { padding: 7px 0; }
+  .check input { width: 20px; height: 20px; }
+  .close { width: 40px; height: 40px; }
+  input[type='range'] { height: 32px; }
+  .legend { bottom: auto; top: calc(8px + env(safe-area-inset-top)); left: 8px; max-width: calc(100% - 60px); }
+}

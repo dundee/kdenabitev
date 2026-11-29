@@ -4,6 +4,7 @@ import { loadSettings, saveSettings } from './settings'
 import { localTime, rankSites } from './pricing'
 import { MapView } from './MapView'
 import { Detail, Filters, Results, SettingsView } from './Panel'
+import { loadOrigin, saveOrigin, shouldAutoLocate, useInstall } from './pwa'
 
 const PRAGUE: LatLon = { lat: 50.0755, lon: 14.4378 }
 
@@ -12,12 +13,14 @@ export default function App() {
   const [tariffs, setTariffs] = useState<Tariffs>()
   const [error, setError] = useState<string>()
   const [settings, setSettings] = useState<Settings>(loadSettings)
-  const [origin, setOrigin] = useState<LatLon>(PRAGUE)
+  const [origin, setOrigin] = useState<LatLon>(() => loadOrigin(PRAGUE))
   const [recenter, setRecenter] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
   const [tab, setTab] = useState<'results' | 'settings'>(() => (loadSettings().plans.length ? 'results' : 'settings'))
   const [when, setWhen] = useState<Date | null>(null) // null = now
   const [now, setNow] = useState(() => new Date())
+  const [iosHelp, setIosHelp] = useState(false)
+  const install = useInstall()
 
   useEffect(() => {
     Promise.all([fetch('data/stations.json').then((r) => r.json()), fetch('data/tariffs.json').then((r) => r.json())])
@@ -35,6 +38,7 @@ export default function App() {
   }, [])
 
   useEffect(() => saveSettings(settings), [settings])
+  useEffect(() => saveOrigin(origin), [origin])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSelectedId(undefined)
@@ -50,14 +54,20 @@ export default function App() {
     [stations, tariffs, settings, origin, t],
   )
 
-  const locate = () =>
+  const locate = (quiet = false) =>
     navigator.geolocation?.getCurrentPosition(
       (p) => {
         setOrigin({ lat: p.coords.latitude, lon: p.coords.longitude })
         setRecenter((n) => n + 1)
       },
-      () => alert('Polohu se nepodařilo zjistit.'),
+      () => quiet || alert('Polohu se nepodařilo zjistit.'),
+      { enableHighAccuracy: false, timeout: 15_000, maximumAge: 5 * 60_000 },
     )
+
+  useEffect(() => {
+    shouldAutoLocate().then((ok) => ok && locate(true))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const selected = stations?.sites.find((s) => s.id === selectedId)
 
@@ -66,10 +76,28 @@ export default function App() {
       <aside className="panel">
         <header>
           <h1>⚡ Kde nabít</h1>
-          <button onClick={locate} title="Použít moji polohu">
-            📍 Moje poloha
-          </button>
+          <div className="hbtns">
+            {install.mode && (
+              <button
+                onClick={() => (install.mode === 'prompt' ? install.install() : setIosHelp((v) => !v))}
+                title="Nainstalovat jako aplikaci"
+              >
+                📲 Instalovat
+              </button>
+            )}
+            <button onClick={() => locate()} title="Použít moji polohu">
+              📍 Moje poloha
+            </button>
+          </div>
         </header>
+        {iosHelp && (
+          <p className="tip install-help">
+            Na iPhonu klepněte v Safari na <b>Sdílet</b> (čtvereček se šipkou) a zvolte <b>Přidat na plochu</b>.{' '}
+            <button className="linkbtn" onClick={() => setIosHelp(false)}>
+              Zavřít
+            </button>
+          </p>
+        )}
         {error && <p className="note">Nepodařilo se načíst data: {error}</p>}
         {!stations || !tariffs ? (
           !error && <p className="empty">Načítám nabíječky…</p>
