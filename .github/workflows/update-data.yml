@@ -1,3 +1,5 @@
+# Po/St/Pá: stáhne MPO + OSM, přegeneruje data pro web a pushne je do main.
+# Push do main spustí build a deploy v Cloudflare (Workers Builds), viz README.
 name: Update station data
 
 on:
@@ -8,23 +10,40 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: data
+
 jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: pipeline/go.mod
           cache-dependency-path: pipeline/go.sum
+
       - name: Build data
         working-directory: pipeline
         run: go run . -stats
+
+      - name: Sanity check
+        run: |
+          # Rozbitý zdroj (změněný formát xlsx, prázdná odpověď Overpass) se projeví propadem počtu
+          # lokalit. V tom případě nic nepushujeme a běh selže, ať si toho někdo všimne.
+          before=$(git show HEAD:web/public/data/stations.json | jq '.sites | length')
+          after=$(jq '.sites | length' web/public/data/stations.json)
+          echo "Lokalit: před $before, po $after"
+          if (( after * 10 < before * 9 )); then
+            echo "::error::Počet lokalit klesl o víc než 10 % ($before → $after)"
+            exit 1
+          fi
+
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
-          # meta.generated changes every run; only commit when the sites themselves changed
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # meta.generated se mění při každém běhu; commitujeme jen při změně samotných dat
           if git diff --quiet -- web/public/data/tariffs.json && \
              [ "$(git show HEAD:web/public/data/stations.json | jq -c .sites)" = "$(jq -c .sites web/public/data/stations.json)" ]; then
             echo "No data changes."; exit 0

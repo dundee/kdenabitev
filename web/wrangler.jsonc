@@ -1,0 +1,13 @@
+// Cloudflare Workers: jen statické soubory z `npm run build`, žádný kód na serveru.
+// Build a deploy dělá Cloudflare z GitHubu (Workers Builds), viz README.
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "kdenabit",
+	"compatibility_date": "2026-11-29",
+	"assets": {
+		"directory": "./dist",
+		// Jednostránková aplikace: neznámé cesty vrátí index.html.
+		"not_found_handling": "single-page-application"
+	}
+	// Vlastní doménu lze přidat přes "routes": [{ "pattern": "example.cz", "custom_domain": true }]
+}

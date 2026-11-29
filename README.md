@@ -10,7 +10,7 @@ cena za kWh podle vašich registrací a tarifů, v aktuálním (nebo zvoleném) 
 | `pipeline/` | Go: stáhne data, sloučí je a vygeneruje `web/public/data/*.json` |
 | `data/tariffs.yaml` | **ručně spravované ceníky** (provozovatelé, plány, ceny) |
 | `web/` | React + TypeScript + MapLibre (Vite); všechno se počítá v prohlížeči, backend není potřeba |
-| `.github/workflows/update-data.yml` | aktualizace dat (Po/St/Pá) |
+| `.github/workflows/update-data.yml` | aktualizace dat (Po/St/Pá), push do `main` → deploy |
 
 ## Zdroje dat
 
@@ -46,3 +46,21 @@ cd web && npm install && npm run dev
 1. `go run . -offline -stats` vypíše nejčastější nenamapované provozovatele (včetně CPO ID z MPO).
 2. Přidejte je do `operators` (regex `match`, např. `'^TNM\|'` pro CPO ID).
 3. Přidejte nebo upravte `plans`. Pipeline soubor validuje (neznámé operátory, duplicitní ID, překlepy v klíčích).
+
+## Deploy (Cloudflare Workers)
+
+Web běží na Cloudflare Workers jako statické soubory bez kódu na serveru (`web/wrangler.jsonc`).
+Cloudflare ho staví z GitHubu sám (Workers Builds): push do `main` jde rovnou ven a každý pull request
+dostane náhled. Data aktualizuje GitHub Action (Po/St/Pá); její push do `main` spustí nový deploy.
+
+Jednorázové nastavení v Cloudflare (Workers & Pages → Create → Import a repository → `kdenabitev`):
+
+- Root directory: `web`
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy`
+- Non-production branch deploy command: `npx wrangler versions upload`
+
+Verzi Node.js pro build určuje `web/.node-version`. Vlastní doménu lze přidat do `routes`
+ve `web/wrangler.jsonc`, DNS a certifikát pak Cloudflare založí sám při deployi.
+
+Ruční deploy z lokálu: `cd web && npm run build && npx wrangler deploy` (vyžaduje `npx wrangler login`).
