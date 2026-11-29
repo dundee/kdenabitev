@@ -14,23 +14,46 @@ export function useWide() {
   return wide
 }
 
-export type SheetPos = 'peek' | 'half' | 'full'
+export type SheetPos = 'hidden' | 'peek' | 'half' | 'full'
 
-/** Height of the collapsed sheet: drag handle + tabs + about one and a half results. */
+/** Height of the collapsed sheet: drag handle + heading + about one and a half results. */
 export const SHEET_PEEK = 200
+/** Height of the hidden sheet: just the drag handle, the rest of the screen is map. */
+export const SHEET_HIDDEN = 30
 /** Space left above the fully expanded sheet so the filter chips stay reachable. */
 const SHEET_TOP_GAP = 72
-const ORDER: SheetPos[] = ['peek', 'half', 'full']
+const ORDER: SheetPos[] = ['hidden', 'peek', 'half', 'full']
+/** Where a tap on the handle goes from each position. */
+const TAP_NEXT: Record<SheetPos, SheetPos> = { hidden: 'peek', peek: 'half', half: 'full', full: 'peek' }
+const POS_KEY = 'kdenabit.sheet.v1'
+
+function loadPos(): SheetPos {
+  try {
+    const p = localStorage.getItem(POS_KEY) as SheetPos | null
+    // Remember whether the user prefers the map alone; larger positions reopen collapsed.
+    return p === 'hidden' ? 'hidden' : 'peek'
+  } catch {
+    return 'peek'
+  }
+}
 
 /**
- * Bottom sheet with three snap positions. Drag the handle to resize, tap it to step to the next
+ * Bottom sheet with four snap positions (hidden = handle only). Drag the handle to resize, tap it to step to the next
  * position. `height` follows the finger while dragging; `restingHeight` is the snapped height.
  */
 export function useSheet() {
-  const [pos, setPos] = useState<SheetPos>('peek')
+  const [pos, setPos] = useState<SheetPos>(loadPos)
   const [drag, setDrag] = useState<number | null>(null)
   const [vh, setVh] = useState(() => window.innerHeight)
   const start = useRef<{ y: number; h: number; moved: boolean } | null>(null)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(POS_KEY, pos)
+    } catch {
+      /* ignore */
+    }
+  }, [pos])
 
   useEffect(() => {
     const on = () => setVh(window.innerHeight)
@@ -39,6 +62,7 @@ export function useSheet() {
   }, [])
 
   const heights: Record<SheetPos, number> = {
+    hidden: SHEET_HIDDEN,
     peek: SHEET_PEEK,
     half: Math.max(SHEET_PEEK + 80, Math.round(vh * 0.5)),
     full: Math.max(SHEET_PEEK + 160, vh - SHEET_TOP_GAP),
@@ -56,14 +80,14 @@ export function useSheet() {
       if (!st) return
       const dy = st.y - e.clientY
       if (Math.abs(dy) > 5) st.moved = true
-      if (st.moved) setDrag(Math.min(Math.max(st.h + dy, SHEET_PEEK * 0.8), heights.full))
+      if (st.moved) setDrag(Math.min(Math.max(st.h + dy, SHEET_HIDDEN), heights.full))
     },
     onPointerUp(e: PointerEvent<HTMLElement>) {
       const st = start.current
       start.current = null
       if (!st) return
       if (!st.moved) {
-        setPos(ORDER[(ORDER.indexOf(pos) + 1) % ORDER.length]) // tap: next position
+        setPos(TAP_NEXT[pos])
       } else {
         const h = st.h + (st.y - e.clientY)
         setPos(ORDER.reduce((best, p) => (Math.abs(heights[p] - h) < Math.abs(heights[best] - h) ? p : best)))

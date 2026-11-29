@@ -6,7 +6,7 @@ import { MapView, type Insets } from './MapView'
 import { Detail, Results, SettingsView } from './Panel'
 import { FilterChips, Filters } from './Filters'
 import { loadOrigin, saveOrigin, shouldAutoLocate, useInstall } from './pwa'
-import { SHEET_PEEK, useSheet, useWide } from './hooks'
+import { SHEET_HIDDEN, SHEET_PEEK, useSheet, useWide } from './hooks'
 
 const PRAGUE: LatLon = { lat: 50.0755, lon: 14.4378 }
 const DETAIL_W = 400 // keep in sync with .detailpane width in index.css
@@ -110,16 +110,17 @@ export default function App() {
     if (id) pushOverlay()
     setSettingsOpen(false)
     setSelectedId(id)
-    if (id && !wide && sheet.pos === 'peek') sheet.setPos('half')
+    if (id && !wide && (sheet.pos === 'peek' || sheet.pos === 'hidden')) sheet.setPos('half')
   }
 
   const selected = stations?.sites.find((s) => s.id === selectedId)
 
-  // Map area hidden behind panels. On phones the map ends above the collapsed sheet (so its
-  // attribution stays visible); anything the sheet covers beyond that counts as inset.
+  // Map area hidden behind panels. On phones the map ends above the collapsed (or hidden) sheet so
+  // its attribution stays visible; anything the sheet covers beyond that counts as inset.
+  const mapBottom = sheet.pos === 'hidden' ? SHEET_HIDDEN : SHEET_PEEK
   const insets: Insets = wide
     ? { top: 0, right: 0, bottom: 0, left: selected || settingsOpen ? DETAIL_W : 0 }
-    : { top: CHIPS_H, right: 0, bottom: Math.max(0, sheet.restingHeight - SHEET_PEEK), left: 0 }
+    : { top: CHIPS_H, right: 0, bottom: Math.max(0, sheet.restingHeight - mapBottom), left: 0 }
 
   const filterProps = { s: settings, set, when, setWhen, now }
   const handle = !wide && <div className="handle" {...sheet.handlers} aria-label="Posunout panel" />
@@ -143,8 +144,8 @@ export default function App() {
 
   return (
     <div
-      className={`app ${sheet.dragging ? 'dragging' : ''}`}
-      style={{ '--sheet-h': `${sheet.height}px`, '--peek-h': `${SHEET_PEEK}px` } as CSSProperties}
+      className={`app sheet-${sheet.pos} ${sheet.dragging ? 'dragging' : ''}`}
+      style={{ '--sheet-h': `${sheet.height}px`, '--map-bottom': `${mapBottom}px` } as CSSProperties}
     >
       {!wide && <FilterChips {...filterProps} onLocate={() => locate()} onSettings={openSettings} />}
       <aside className="panel">

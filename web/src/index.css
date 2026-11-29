@@ -143,7 +143,7 @@ input[type='range'] { width: 120px; }
 @media (max-width: 760px) {
   .app { display: block; }
   /* The map ends above the collapsed sheet so its attribution stays visible. */
-  .mapwrap { position: fixed; top: 0; left: 0; right: 0; bottom: var(--peek-h); }
+  .mapwrap { position: fixed; top: 0; left: 0; right: 0; bottom: var(--map-bottom); transition: bottom 0.25s ease; }
   .maplibregl-ctrl-top-right { display: none; } /* pinch to zoom; the chips live up there */
   .legend { bottom: auto; top: calc(56px + env(safe-area-inset-top)); left: 8px; max-width: calc(100% - 16px); }
 
@@ -157,6 +157,7 @@ input[type='range'] { width: 120px; }
   .panel { z-index: 3; }
   .detailpane { z-index: 4; animation: none; }
   .app.dragging .panel, .app.dragging .detailpane { transition: none; }
+  .app.sheet-hidden:not(.dragging) .panel > :not(.handle) { visibility: hidden; }
   .sheetbody { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
   .detail { flex: 1; height: auto; padding-top: 0; }
   .panel header { display: none; }
