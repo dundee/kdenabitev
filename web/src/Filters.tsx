@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Settings } from './types'
+import { fmtKwh } from './pricing'
 
 const POWER_STEPS = [
   { kw: 0, label: 'Vše' },
@@ -74,6 +75,29 @@ function RadiusControl({ s, set }: FilterProps) {
   )
 }
 
+/** Max price slider; the right end means no limit. */
+const PRICE_MIN = 5
+const PRICE_MAX = 25
+
+function PriceControl({ s, set }: FilterProps) {
+  return (
+    <>
+      <input
+        type="range"
+        min={PRICE_MIN}
+        max={PRICE_MAX}
+        step={0.5}
+        value={s.maxPrice ?? PRICE_MAX}
+        onChange={(e) => {
+          const v = Number(e.target.value)
+          set({ maxPrice: v >= PRICE_MAX ? null : v })
+        }}
+      />
+      <span>{s.maxPrice === null ? 'bez limitu' : `do ${fmtKwh(s.maxPrice)} Kč/kWh`}</span>
+    </>
+  )
+}
+
 // ---------------------------------------------------------------- desktop: rows in the side panel
 
 export function Filters(props: FilterProps) {
@@ -91,6 +115,10 @@ export function Filters(props: FilterProps) {
         <span className="lbl">Okruh</span>
         <RadiusControl {...props} />
       </div>
+      <div className="row">
+        <span className="lbl">Cena</span>
+        <PriceControl {...props} />
+      </div>
     </div>
   )
 }
@@ -100,10 +128,13 @@ export function Filters(props: FilterProps) {
 const fmtWhen = (d: Date) =>
   d.toLocaleString('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-type Chip = 'when' | 'power' | 'radius'
+/** 10 → "10", 10.5 → "10,5": compact for chip labels. */
+const fmtShort = (v: number) => v.toLocaleString('cs-CZ', { maximumFractionDigits: 1 })
 
-export function FilterChips(props: FilterProps & { onLocate: () => void; onSettings: () => void }) {
-  const { s, when, onLocate, onSettings } = props
+type Chip = 'when' | 'power' | 'radius' | 'price'
+
+export function FilterChips(props: FilterProps & { onSettings: () => void }) {
+  const { s, when, onSettings } = props
   const [open, setOpen] = useState<Chip | null>(null)
   const root = useRef<HTMLDivElement>(null)
 
@@ -131,9 +162,7 @@ export function FilterChips(props: FilterProps & { onLocate: () => void; onSetti
         {chip('when', when ? fmtWhen(when) : 'Teď')}
         {chip('power', s.minKw ? `${s.minKw}+ kW` : 'Výkon')}
         {chip('radius', `${s.radiusKm} km`)}
-        <button className="chipbtn icon" onClick={onLocate} title="Moje poloha" aria-label="Moje poloha">
-          📍
-        </button>
+        {chip('price', s.maxPrice === null ? 'Cena' : `≤${fmtShort(s.maxPrice)} Kč`)}
         <button className="chipbtn icon" onClick={onSettings} title="Moje karty a nastavení" aria-label="Nastavení">
           ⚙️
         </button>
@@ -143,6 +172,7 @@ export function FilterChips(props: FilterProps & { onLocate: () => void; onSetti
           {open === 'when' && <WhenControl {...props} />}
           {open === 'power' && <PowerControl {...props} />}
           {open === 'radius' && <RadiusControl {...props} />}
+          {open === 'price' && <PriceControl {...props} />}
         </div>
       )}
     </div>

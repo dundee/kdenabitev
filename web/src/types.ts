@@ -85,6 +85,7 @@ export interface Settings {
   connectors: ConnType[] // plug types the user can use
   minKw: number
   radiusKm: number
+  maxPrice: number | null // CZK/kWh; null = no limit
 }
 
 export interface LatLon {

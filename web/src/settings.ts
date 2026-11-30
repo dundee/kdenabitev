@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS: Settings = {
   connectors: ['ccs', 'type2'],
   minKw: 0,
   radiusKm: 15,
+  maxPrice: null,
 }
 
 const KEY = 'kdenabit.settings.v2'

@@ -175,12 +175,18 @@ input[type='range'] { width: 120px; }
   .chipbar { position: fixed; top: env(safe-area-inset-top); left: 0; right: 0; z-index: 5; padding: 8px; pointer-events: none; }
   .chiprow { display: flex; gap: 6px; overflow-x: auto; pointer-events: auto; scrollbar-width: none; }
   .chipbtn {
-    flex: none; min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--line);
+    flex: none; min-height: 40px; padding: 0 11px; border-radius: 20px; border: 1px solid var(--line);
     background: var(--bg); color: var(--fg); box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); white-space: nowrap; cursor: pointer;
   }
   .chipbtn.on { border-color: var(--accent); color: var(--accent); }
-  .chipbtn.icon { padding: 0 11px; margin-left: auto; }
-  .chipbtn.icon + .chipbtn.icon { margin-left: 0; }
+  .chipbtn.icon { padding: 0 10px; margin-left: auto; }
+  /* Locate button floats bottom-left over the map, just above the sheet. */
+  .locatebtn {
+    position: fixed; left: 12px; bottom: calc(var(--map-bottom) + 36px); z-index: 2; /* above the attribution */
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line);
+    background: var(--bg); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); font-size: 18px; cursor: pointer;
+    transition: bottom 0.25s ease;
+  }
   /* Settings cover the whole screen on phones. */
   .settingspane { top: 0; height: auto; border-radius: 0; z-index: 6; box-shadow: none; padding-top: env(safe-area-inset-top); }
   .settingspane .detail { padding-top: 12px; }

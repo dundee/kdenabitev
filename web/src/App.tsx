@@ -161,7 +161,12 @@ export default function App() {
       className={`app sheet-${sheet.pos} ${sheet.dragging ? 'dragging' : ''}`}
       style={{ '--sheet-h': `${sheet.height}px`, '--map-bottom': `${mapBottom}px` } as CSSProperties}
     >
-      {!wide && <FilterChips {...filterProps} onLocate={() => locate()} onSettings={openSettings} />}
+      {!wide && <FilterChips {...filterProps} onSettings={openSettings} />}
+      {!wide && (
+        <button className="locatebtn" onClick={() => locate()} title="Moje poloha" aria-label="Moje poloha">
+          📍
+        </button>
+      )}
       <aside className="panel">
         {handle}
         <header>

@@ -114,7 +114,8 @@ export function rankSites(sites: Site[], tariffs: Tariffs, s: Settings, origin: 
     const distKm = haversineKm(origin, site) * ROAD_FACTOR
     if (distKm > s.radiusKm * ROAD_FACTOR) continue
     const best = siteOptions(site, plans, s, t)[0]
-    if (best) out.push({ site, best, distKm })
+    if (!best || (s.maxPrice !== null && best.rule.kwh > s.maxPrice)) continue
+    out.push({ site, best, distKm })
   }
   return out.sort((a, b) => a.best.rule.kwh - b.best.rule.kwh || a.distKm - b.distKm)
 }
