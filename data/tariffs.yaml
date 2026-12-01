@@ -296,6 +296,17 @@ plans:
       - { operators: [tbr], kind: DC, place: "Vaňkov|Olympia|Šumavská", when: { hours: "07:00-19:00" }, kwh: 12.50, idleAfter: 60, idle: 1 }
       - { operators: [tbr], kind: DC, place: "Vaňkov|Olympia|Šumavská", kwh: 12.50 }
 
+  # ================================================================ ORLEN Charge
+  - id: adhoc-orlen
+    name: ORLEN Charge – i bez registrace
+    provider: ORLEN
+    kind: adhoc
+    source: zadáno ručně (uživatel)
+    checked: "2026-12-01"
+    note: Jedna cena pro všechny stanice ORLEN Charge, platí i bez registrace; případné poplatky za stání neověřeny.
+    rules:
+      - { operators: [orlen], kwh: 11.00 }
+
   # ================================================================ Tesla
   # Ceny jednotlivých Superchargerů se generují z data/tesla.json (`teslaPricebook`, viz pipeline/tesla.go):
   # TSLA = vozy Tesla a členové, NTSLA = ostatní vozy bez členství. Pravidla níže jsou záloha pro
@@ -396,5 +407,5 @@ plans:
       - { operators: [lidl], kind: AC, kwh: 7.00 }
       - { operators: [lidl], kind: DC, kwh: 10.00 }
 
-  # Bez dostupného ceníku (zatím bez plánů): ORLEN Charge, Chargee, innogy, EVMAPA, Eurocharge (cena jen na displeji),
+  # Bez dostupného ceníku (zatím bez plánů): Chargee, innogy, EVMAPA, Eurocharge (cena jen na displeji),
   # Statutární město Ostrava.
