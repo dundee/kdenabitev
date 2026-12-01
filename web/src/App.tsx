@@ -6,7 +6,7 @@ import { MapView, type Insets } from './MapView'
 import { Detail, Results, SettingsView } from './Panel'
 import { FilterChips, Filters } from './Filters'
 import { loadOrigin, saveOrigin, shouldAutoLocate, useInstall } from './pwa'
-import { SHEET_HIDDEN, SHEET_PEEK, useSheet, useWide, type SheetPos } from './hooks'
+import { SHEET_HIDDEN, useSheet, useWide, type SheetPos } from './hooks'
 
 const PRAGUE: LatLon = { lat: 50.0755, lon: 14.4378 }
 const DETAIL_W = 400 // keep in sync with .detailpane width in index.css
@@ -112,7 +112,7 @@ export default function App() {
     if (id) pushOverlay()
     setSettingsOpen(false)
     setSelectedId(id)
-    if (id && !wide && (sheet.pos === 'peek' || sheet.pos === 'hidden')) {
+    if (id && !wide && sheet.pos === 'hidden') {
       liftedFrom.current = sheet.pos
       sheet.setPos('half')
     }
@@ -131,13 +131,13 @@ export default function App() {
 
   // Map area hidden behind panels. On phones the map ends above the collapsed (or hidden) sheet so
   // its attribution stays visible; anything the sheet covers beyond that counts as inset.
-  const mapBottom = sheet.pos === 'hidden' ? SHEET_HIDDEN : SHEET_PEEK
+  const mapBottom = SHEET_HIDDEN
   const insets: Insets = wide
     ? { top: 0, right: 0, bottom: 0, left: selected || settingsOpen ? DETAIL_W : 0 }
     : { top: CHIPS_H, right: 0, bottom: Math.max(0, sheet.restingHeight - mapBottom), left: 0 }
 
   const filterProps = { s: settings, set, when, setWhen, now }
-  const handle = !wide && <div className="handle" {...sheet.handlers} aria-label="Posunout panel" />
+  const handle = !wide && <div className="handle" data-sheet-handle {...sheet.handleHandlers} aria-hidden />
   const installButton = install.mode && (
     <button
       onClick={() => (install.mode === 'prompt' ? install.install() : setIosHelp((v) => !v))}
@@ -167,8 +167,7 @@ export default function App() {
           📍
         </button>
       )}
-      <aside className="panel">
-        {handle}
+      <aside className="panel" ref={wide ? undefined : sheet.bind}>
         <header>
           <h1>⚡ Kde nabít</h1>
           <div className="hbtns">
@@ -187,10 +186,20 @@ export default function App() {
           !error && <p className="empty">Načítám nabíječky…</p>
         ) : (
           <>
-            <div className="listhead">
-              Nejlevnější v okolí <span className="muted">· {ranked.length}</span>
+            <div className="sheethead" data-sheet-handle {...(wide ? {} : sheet.handleHandlers)}>
+              {handle}
+              <div className="listhead">
+                <span>
+                  Nejlevnější v okolí <span className="muted">· {ranked.length}</span>
+                </span>
+                {!wide && (
+                  <button className="sheetbtn" onClick={() => sheet.setPos(sheet.pos === 'hidden' ? 'full' : 'hidden')}>
+                    {sheet.pos === 'hidden' ? '☰ Zobrazit seznam' : '🗺 Zobrazit mapu'}
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="sheetbody">
+            <div className="sheetbody" data-sheet-scroll>
               {wide && <Filters {...filterProps} />}
               <p className="muted small hint">
                 {wide
@@ -212,7 +221,7 @@ export default function App() {
         )}
       </aside>
       {selected && tariffs && (
-        <section className="detailpane">
+        <section className="detailpane" ref={wide ? undefined : sheet.bind}>
           {handle}
           <Detail key={selected.id} site={selected} tariffs={tariffs} s={settings} t={t} onClose={closeOverlay} />
         </section>

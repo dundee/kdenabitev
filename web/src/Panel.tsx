@@ -154,7 +154,7 @@ export function Detail({
     .sort((a, b) => a.r.kwh - b.r.kwh)[0]
 
   return (
-    <div className="detail">
+    <div className="detail" data-sheet-scroll>
       <div className="dhead">
         <button className="back" onClick={onClose} title="Zpět na seznam" aria-label="Zpět na seznam">
           ←
