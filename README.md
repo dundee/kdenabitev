@@ -47,6 +47,23 @@ cd web && npm install && npm run dev
 2. Přidejte je do `operators` (regex `match`, např. `'^TNM\|'` pro CPO ID).
 3. Přidejte nebo upravte `plans`. Pipeline soubor validuje (neznámé operátory, duplicitní ID, překlepy v klíčích).
 
+## Ceny Tesla Superchargerů
+
+Ceny každého Superchargeru (podle denní doby, zvlášť pro vozy Tesla a členy a pro ostatní vozy) jsou
+v `data/tesla.json`. Pipeline je při každém běhu spáruje se stanicemi podle polohy a doplní je
+do plánů Tesly (`teslaPricebook` v `tariffs.yaml`). Superchargery, které v souboru nejsou, dostanou záložní cenu.
+
+tesla.com blokuje automatické stahování, proto se aktualizuje ručně:
+
+1. Pro každou lokalitu ulož odpověď
+   `https://www.tesla.com/api/findus/get-charger-details?locationSlug=<slug>&programType=supercharger&locale=cs-CZ&isInHkMoTw=false`
+   (otevřením v prohlížeči nebo přes „Copy as cURL“ z DevTools) jako `.cache/tesla/<slug>.json`.
+   Slugy: `33968` (Zličín), `vestecsupercharger`, `445853` (Čestlice), `plzenczsupercharger`,
+   `budweissupercharger` (Kamenný Újezd), `brnosupercharger`, `olomoucsupercharger`, `33967` (Ostrava),
+   `4002705` (Hradec Králové), `lovosicesupercharger`, `humpolecsupercharger`, `33963` (Jamné).
+2. `cd pipeline && go run . -tesla-import ../.cache/tesla && go run .`
+3. Commitni `data/tesla.json` a vygenerovaná data.
+
 ## Mobilní aplikace (PWA)
 
 Web je zároveň instalovatelná aplikace (`vite-plugin-pwa`, konfigurace ve `web/vite.config.ts`):

@@ -66,7 +66,8 @@ export function ruleFor(plan: Plan, site: Site, conn: Connector, t: LocalTime): 
       (!r.minKw || kw >= r.minKw) &&
       (!r.maxKw || kw <= r.maxKw) &&
       inWindow(r.when, t) &&
-      placeMatches(r.place, site),
+      placeMatches(r.place, site) &&
+      (!r.sites || r.sites.includes(site.id)),
   )
 }
 

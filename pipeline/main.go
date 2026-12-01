@@ -26,7 +26,14 @@ func main() {
 	root := flag.String("root", "..", "repository root")
 	offline := flag.Bool("offline", false, "use cached downloads in .cache instead of fetching")
 	stats := flag.Bool("stats", false, "print operators without a tariff mapping")
+	teslaImport := flag.String("tesla-import", "", "import saved Tesla findus API responses (<slug>.json) from this directory into data/tesla.json and exit")
 	flag.Parse()
+
+	if *teslaImport != "" {
+		must(importTesla(*teslaImport, filepath.Join(*root, "data", "tesla.json")))
+		logf("tesla: wrote data/tesla.json")
+		return
+	}
 
 	cacheDir := filepath.Join(*root, ".cache")
 	outDir := filepath.Join(*root, "web", "public", "data")
@@ -63,6 +70,10 @@ func main() {
 
 	sites := mergeOSM(groupMPO(chargers), osmSites)
 	finalize(sites)
+
+	teslaSnap, err := loadTesla(filepath.Join(*root, "data", "tesla.json"))
+	must(err)
+	applyTesla(tariffs, teslaSnap, sites)
 
 	if *stats {
 		printUnmapped(sites)

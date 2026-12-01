@@ -42,6 +42,7 @@ export interface Rule {
   except?: string[]
   when?: When
   place?: string // case-insensitive regexp on "name addr city"
+  sites?: string[] // site ids (generated per-site prices, e.g. Tesla)
   kind?: Kind
   minKw?: number
   maxKw?: number
