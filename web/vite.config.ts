@@ -23,8 +23,10 @@ export default defineConfig({
         scope: './',
         display: 'standalone',
         orientation: 'portrait',
-        // Overridden at runtime by the theme-color meta tags in index.html (light/dark).
-        theme_color: '#ffffff',
+        // The status bar follows the theme-color meta tags in index.html (light/dark), but an installed
+        // Android app takes its navigation bar colour only from here, which can't vary by scheme:
+        // dark, to match the dark theme (--bg in index.css).
+        theme_color: '#111318',
         background_color: '#ffffff',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
