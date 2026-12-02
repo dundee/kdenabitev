@@ -8,6 +8,8 @@
 		"directory": "./dist",
 		// Jednostránková aplikace: neznámé cesty vrátí index.html.
 		"not_found_handling": "single-page-application"
-	}
+	},
+	// Náhledy (`npx wrangler preview`), např. pro větve; nastavení výše platí i pro ně.
+	"previews": {}
 	// Vlastní doménu lze přidat přes "routes": [{ "pattern": "example.cz", "custom_domain": true }]
 }
