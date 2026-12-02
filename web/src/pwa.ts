@@ -57,7 +57,7 @@ const ASKED_KEY = 'kdenabit.geoAsked.v1'
 export function loadOrigin(fallback: LatLon): LatLon {
   try {
     const o = JSON.parse(localStorage.getItem(ORIGIN_KEY) ?? 'null')
-    if (typeof o?.lat === 'number' && typeof o?.lon === 'number') return o
+    if (Number.isFinite(o?.lat) && Number.isFinite(o?.lon)) return { lat: o.lat, lon: o.lon }
   } catch {
     /* ignore */
   }

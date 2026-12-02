@@ -131,10 +131,21 @@ function circle(origin: LatLon, km: number): Feature {
   return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] }, properties: {} }
 }
 
+function hasWebGL2(): boolean {
+  try {
+    return !!document.createElement('canvas').getContext('webgl2')
+  } catch {
+    return false
+  }
+}
+
 export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter, insets, onSelect, onOrigin }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<MLMap | null>(null)
   const [loaded, setLoaded] = useState(false)
+  // 'webgl': the browser can't render the map at all; 'style': the map style didn't load (offline, server down).
+  const [failure, setFailure] = useState<'webgl' | 'style' | undefined>(() => (hasWebGL2() ? undefined : 'webgl'))
+  const [attempt, setAttempt] = useState(0) // bump to rebuild the map after a failure
   const originMarker = useRef<Marker | null>(null)
   const cb = useRef({ onSelect, onOrigin })
   useEffect(() => {
@@ -142,14 +153,30 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
   })
 
   useEffect(() => {
-    const m = new MLMap({
-      container: el.current!,
-      style: STYLE,
-      center: [origin.lon, origin.lat],
-      zoom: 11,
-      attributionControl: { compact: true },
-    })
+    if (!hasWebGL2()) return
+    let m: MLMap
+    try {
+      m = new MLMap({
+        container: el.current!,
+        style: STYLE,
+        center: [origin.lon, origin.lat],
+        zoom: 11,
+        attributionControl: { compact: true },
+      })
+    } catch (e) {
+      // Without WebGL2 MapLibre throws here; keep the rest of the app usable.
+      console.error(e)
+      queueMicrotask(() => setFailure('webgl'))
+      return
+    }
     map.current = m
+    // Errors before the first load mean the style (or its sources) failed; later ones are single tiles.
+    let ready = false
+    m.on('error', (e) => {
+      if (ready) return
+      console.error(e.error)
+      setFailure('style')
+    })
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 
     originMarker.current = new Marker({ color: '#2563eb', draggable: true })
@@ -277,11 +304,18 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
       m.on('touchend', cancel)
       m.on('touchcancel', cancel)
       m.on('movestart', cancel)
+      ready = true
+      setFailure(undefined)
       setLoaded(true)
     })
-    return () => m.remove()
+    return () => {
+      m.remove()
+      map.current = null
+      originMarker.current = null
+      setLoaded(false)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [attempt])
 
   // Data updates.
   useEffect(() => {
@@ -325,7 +359,25 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
   return (
     <div className="mapwrap">
       <div ref={el} className="map" />
-      <Legend ranked={ranked} />
+      {failure ? (
+        <div className="mapfail" role="alert">
+          {failure === 'webgl' ? (
+            <p>Mapu nelze v tomto prohlížeči zobrazit (chybí podpora WebGL). Seznam nabíječek funguje i bez ní.</p>
+          ) : (
+            <p>
+              Mapové podklady se nepodařilo načíst.{' '}
+              <button className="linkbtn" onClick={() => {
+                  setFailure(undefined)
+                  setAttempt((a) => a + 1)
+                }}>
+                Zkusit znovu
+              </button>
+            </p>
+          )}
+        </div>
+      ) : (
+        <Legend ranked={ranked} />
+      )}
     </div>
   )
 }

@@ -37,6 +37,8 @@ h3 { font-size: 14px; margin: 16px 0 8px; }
 .panel { width: 400px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); overflow-y: auto; background: var(--bg); }
 .mapwrap { flex: 1; min-width: 0; position: relative; }
 .mapwrap > .map { position: absolute; inset: 0; } /* beats .maplibregl-map { position: relative } */
+.mapfail { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); background: var(--warn-bg); color: var(--warn-fg); border-radius: 8px; padding: 8px 12px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); }
+.mapfail p { margin: 0; }
 .legend { position: absolute; left: 10px; bottom: 28px; background: rgb(255 255 255 / 0.94); color: #111827; border-radius: 8px; padding: 6px 8px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.2); font-size: 11px; max-width: calc(100% - 20px); }
 .legend-title { color: #6b7280; margin-bottom: 3px; }
 .legend-items { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
@@ -77,11 +79,14 @@ input[type='range'] { width: 120px; }
 .empty { padding: 24px 16px; color: var(--muted); }
 
 .results { list-style: none; margin: 0; padding: 0; }
-.results li { display: flex; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.results li { border-bottom: 1px solid var(--line); }
+.results .result { display: flex; gap: 10px; width: 100%; padding: 10px 16px; border: 0; background: none; text-align: left; cursor: pointer; }
+.results .result:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .results li:hover { background: var(--bg2); }
 .results li.sel { background: var(--bg2); box-shadow: inset 3px 0 0 var(--accent); }
 .grow { flex: 1; min-width: 0; }
-.title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.result .grow, .result .sub { display: block; }
 .sub { color: var(--muted); font-size: 12px; margin: 2px 0; }
 .price { flex: none; width: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 8px; background: var(--bg2); padding: 4px 0; }
 .price b { font-size: 17px; }
@@ -170,6 +175,7 @@ input[type='range'] { width: 120px; }
   /* The map ends above the collapsed sheet so its attribution stays visible. */
   .mapwrap { position: fixed; top: 0; left: 0; right: 0; bottom: var(--map-bottom); transition: bottom 0.25s ease; }
   .maplibregl-ctrl-top-right { display: none; } /* pinch to zoom; the chips live up there */
+  .mapfail { top: calc(64px + env(safe-area-inset-top)); }
   .legend { bottom: auto; top: calc(56px + env(safe-area-inset-top)); left: 8px; max-width: calc(100% - 16px); }
 
   /* Bottom sheet (list) and the detail that replaces it share height and position. */

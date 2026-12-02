@@ -51,6 +51,7 @@ export interface Rule {
   session?: number
   idleAfter?: number
   idle?: number
+  kwGuess?: boolean // set at runtime: connector power unknown, price is the highest tier that could apply
 }
 
 export type PlanKind = 'adhoc' | 'app' | 'subscription'

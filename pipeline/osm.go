@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -31,20 +32,29 @@ type osmElement struct {
 	Tags   map[string]string           `json:"tags"`
 }
 
+// Fewer elements than this means a broken mirror (some have empty area indexes).
+const minOSMElements = 500
+
+// A fresh response may shrink by at most this fraction against the cached one before it is
+// treated as partial; real OSM data changes far less between runs.
+const maxOSMShrink = 0.2
+
 func fetchOSM(cacheDir string) (string, error) {
 	path := filepath.Join(cacheDir, "osm.json")
+	prev := -1
+	if old, err := os.ReadFile(path); err == nil {
+		if n, err := checkOverpass(old, -1); err == nil {
+			prev = n
+		}
+	}
 	form := url.Values{"data": {overpassQuery}}.Encode()
 	var lastErr error
 	for _, ep := range overpassEndpoints {
 		data, err := httpPost(ep, form)
 		if err == nil {
-			var probe struct{ Elements []json.RawMessage }
-			if err = json.Unmarshal(data, &probe); err == nil && len(probe.Elements) < 500 {
-				// Some mirrors have broken area indexes and return an empty result.
-				err = fmt.Errorf("suspiciously few elements (%d)", len(probe.Elements))
-			}
-			if err == nil {
-				logf("OSM: %d elements from %s", len(probe.Elements), ep)
+			var n int
+			if n, err = checkOverpass(data, prev); err == nil {
+				logf("OSM: %d elements from %s", n, ep)
 				return path, os.WriteFile(path, data, 0o644)
 			}
 		}
@@ -52,6 +62,34 @@ func fetchOSM(cacheDir string) (string, error) {
 		lastErr = err
 	}
 	return "", lastErr
+}
+
+// checkOverpass rejects responses that are not a complete result: Overpass reports timeouts and
+// out-of-memory errors in "remark" next to whatever partial data it has. prev is the element count
+// of the last good response (-1 if none). It returns the number of elements.
+func checkOverpass(data []byte, prev int) (int, error) {
+	var r struct {
+		Remark   string
+		Elements []osmElement
+	}
+	if err := json.Unmarshal(data, &r); err != nil {
+		return 0, err
+	}
+	n := len(r.Elements)
+	switch {
+	case r.Remark != "":
+		return n, fmt.Errorf("incomplete result (%d elements): %s", n, r.Remark)
+	case n < minOSMElements:
+		return n, fmt.Errorf("suspiciously few elements (%d)", n)
+	case prev > 0 && float64(n) < float64(prev)*(1-maxOSMShrink):
+		return n, fmt.Errorf("only %d elements, last good response had %d", n, prev)
+	}
+	for _, e := range r.Elements {
+		if e.Type == "" || e.ID == 0 || (e.Center == nil && e.Lat == 0 && e.Lon == 0) {
+			return n, fmt.Errorf("malformed element %s/%d", e.Type, e.ID)
+		}
+	}
+	return n, nil
 }
 
 var socketKeys = map[string]string{
@@ -63,7 +101,8 @@ var socketKeys = map[string]string{
 	"schuko":                 "schuko",
 }
 
-var kwRe = regexp.MustCompile(`([\d.,]+)\s*(kW|W)?`)
+// One value of socket:*:output, optionally prefixed with a socket count ("2 x 22 kW").
+var kwRe = regexp.MustCompile(`(?i)^(?:\d+\s*[x×]\s*)?([\d.,]+)\s*(kw|w|a|v)?$`)
 
 func parseOSM(path string) ([]*Site, error) {
 	data, err := os.ReadFile(path)
@@ -138,16 +177,31 @@ func hasCarConnector(cs []Connector) bool {
 	return false
 }
 
+// parseKW reads an OSM socket:*:output value. Lists ("75 kW;150 kW") yield their maximum; a bare
+// number is taken as kW, amps are converted assuming three-phase 400 V, and anything else (volts,
+// "yes") is unknown (0).
 func parseKW(s string) float64 {
-	m := kwRe.FindStringSubmatch(s)
-	if m == nil {
-		return 0
+	best := 0.0
+	for _, part := range strings.Split(s, ";") {
+		m := kwRe.FindStringSubmatch(strings.TrimSpace(part))
+		if m == nil {
+			continue
+		}
+		v, err := strconv.ParseFloat(strings.ReplaceAll(m[1], ",", "."), 64)
+		if err != nil {
+			continue
+		}
+		switch strings.ToLower(m[2]) {
+		case "w":
+			v /= 1000
+		case "a":
+			v = math.Round(v * 400 * math.Sqrt(3) / 1000)
+		case "v":
+			v = 0
+		}
+		best = math.Max(best, v)
 	}
-	v, _ := strconv.ParseFloat(strings.ReplaceAll(m[1], ",", "."), 64)
-	if m[2] == "W" {
-		v /= 1000
-	}
-	return v
+	return best
 }
 
 func first(vals ...string) string {

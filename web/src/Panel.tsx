@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { Connector, ConnType, Plan, Settings, Site, Tariffs } from './types'
+import type { Connector, ConnType, Plan, Rule, Settings, Site, Tariffs } from './types'
 import {
   connAllowed,
   daySchedule,
@@ -20,7 +20,15 @@ const CONN_LABEL: Record<ConnType, string> = {
   schuko: 'Schuko',
   other: 'jiný',
 }
-const connLabel = (c: Connector) => `${CONN_LABEL[c.t]} ${c.kw ? `${c.kw} kW` : `${c.k}`}`
+const connLabel = (c: Connector) => `${CONN_LABEL[c.t]} ${c.kw ? `${c.kw} kW` : `${c.k}, výkon neuveden`}`
+
+function KwGuess({ rule }: { rule: Rule }) {
+  return rule.kwGuess ? (
+    <span className="badge warn" title="Výkon konektoru neznáme, cena může být i nižší">
+      cena dle nejdražšího pásma
+    </span>
+  ) : null
+}
 
 function Unverified({ plan }: { plan: Plan }) {
   return plan.checked ? null : (
@@ -46,12 +54,19 @@ export function Results({
   onSelect: (id: string) => void
 }) {
   const list = useRef<HTMLOListElement>(null)
+  const lastSelected = useRef<string | undefined>(undefined)
   // Bring the selected station into view (e.g. after clicking it on the map), without jumping if visible.
   useEffect(() => {
     if (selectedId)
       list.current
         ?.querySelector(`[data-id="${CSS.escape(selectedId)}"]`)
         ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    // Back from the detail: return keyboard focus to the station it was opened from.
+    else if (lastSelected.current && document.activeElement === document.body)
+      list.current
+        ?.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(lastSelected.current)}"] button`)
+        ?.focus({ preventScroll: true })
+    lastSelected.current = selectedId
   }, [selectedId])
   const missing = selectedId && !ranked.some((r) => r.site.id === selectedId)
   const note = missing && (
@@ -76,32 +91,35 @@ export function Results({
         {ranked.map((r) => {
           const ex = extras(r.best.rule)
           return (
-            <li
-              key={r.site.id}
-              data-id={r.site.id}
-              className={r.site.id === selectedId ? 'sel' : ''}
-              onClick={() => onSelect(r.site.id)}
-            >
-              <div className="price">
-                <b>{fmtKwh(r.best.rule.kwh)}</b>
-                <span>Kč/kWh</span>
-              </div>
-              <div className="grow">
-                <div className="title">{siteTitle(r.site)}</div>
-                <div className="sub">
-                  {connLabel(r.best.conn)} · {r.site.opName ?? 'Neznámý provozovatel'} · {r.distKm.toFixed(1)} km
-                </div>
-                <div className="sub">
-                  {r.best.plan.provider} – {r.best.plan.name} <Unverified plan={r.best.plan} />
-                  {daySchedule(r.best.plan, r.site, r.best.conn, t.day).filter((x) => x.kwh !== undefined).length >
-                    1 && <span className="badge">mění se během dne</span>}
-                  {ex.map((e) => (
-                    <span key={e} className="badge">
-                      {e}
-                    </span>
-                  ))}
-                </div>
-              </div>
+            <li key={r.site.id} data-id={r.site.id} className={r.site.id === selectedId ? 'sel' : ''}>
+              <button
+                type="button"
+                className="result"
+                aria-current={r.site.id === selectedId || undefined}
+                onClick={() => onSelect(r.site.id)}
+              >
+                <span className="price">
+                  <b>{fmtKwh(r.best.rule.kwh)}</b>
+                  <span>Kč/kWh</span>
+                </span>
+                <span className="grow">
+                  <span className="title">{siteTitle(r.site)}</span>
+                  <span className="sub">
+                    {connLabel(r.best.conn)} · {r.site.opName ?? 'Neznámý provozovatel'} · {r.distKm.toFixed(1)} km
+                  </span>
+                  <span className="sub">
+                    {r.best.plan.provider} – {r.best.plan.name} <Unverified plan={r.best.plan} />
+                    <KwGuess rule={r.best.rule} />
+                    {daySchedule(r.best.plan, r.site, r.best.conn, t.day).filter((x) => x.kwh !== undefined).length >
+                      1 && <span className="badge">mění se během dne</span>}
+                    {ex.map((e) => (
+                      <span key={e} className="badge">
+                        {e}
+                      </span>
+                    ))}
+                  </span>
+                </span>
+              </button>
             </li>
           )
         })}
@@ -218,6 +236,7 @@ export function Detail({
                     <tr key={p.id} className={mine ? '' : 'notmine'}>
                       <td>
                         {p.provider} – {p.name} <Unverified plan={p} />
+                        <KwGuess rule={r!} />
                         {!mine && <span className="badge">nemáte</span>}
                         {p.monthlyFee ? <span className="badge">{p.monthlyFee} Kč/měs</span> : null}
                         {extras(r!).map((e) => (
