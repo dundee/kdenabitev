@@ -85,6 +85,7 @@ export interface Settings {
   allowAdhoc: boolean
   connectors: ConnType[] // plug types the user can use
   minKw: number
+  maxKw: number | null // null = no upper limit
   radiusKm: number
   maxPrice: number | null // CZK/kWh; null = no limit
 }

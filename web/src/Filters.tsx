@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Settings } from './types'
-import { fmtKwh } from './pricing'
-
-const POWER_STEPS = [
-  { kw: 0, label: 'Vše' },
-  { kw: 22, label: '22+' },
-  { kw: 50, label: '50+' },
-  { kw: 100, label: '100+' },
-  { kw: 150, label: '150+' },
-]
+import { fmtKwh, powerLabel } from './pricing'
+import { PowerRange } from './PowerRange'
 
 /** Value for <input type="datetime-local"> in the browser's local time. */
 const toInput = (d: Date) => {
@@ -50,13 +43,10 @@ function WhenControl({ when, setWhen, now }: FilterProps) {
 
 function PowerControl({ s, set }: FilterProps) {
   return (
-    <div className="seg">
-      {POWER_STEPS.map((p) => (
-        <button key={p.kw} className={s.minKw === p.kw ? 'on' : ''} onClick={() => set({ minKw: p.kw })}>
-          {p.label}
-        </button>
-      ))}
-    </div>
+    <>
+      <PowerRange minKw={s.minKw} maxKw={s.maxKw} onChange={(minKw, maxKw) => set({ minKw, maxKw })} />
+      <span className="prange-value">{powerLabel(s.minKw, s.maxKw)}</span>
+    </>
   )
 }
 
@@ -160,7 +150,7 @@ export function FilterChips(props: FilterProps & { onSettings: () => void }) {
     <div className="chipbar" ref={root}>
       <div className="chiprow">
         {chip('when', when ? fmtWhen(when) : 'Teď')}
-        {chip('power', s.minKw ? `${s.minKw}+ kW` : 'Výkon')}
+        {chip('power', s.minKw || s.maxKw !== null ? powerLabel(s.minKw, s.maxKw) : 'Výkon')}
         {chip('radius', `${s.radiusKm} km`)}
         {chip('price', s.maxPrice === null ? 'Cena' : `≤${fmtShort(s.maxPrice)} Kč`)}
         <button className="chipbtn icon" onClick={onSettings} title="Moje karty a nastavení" aria-label="Nastavení">

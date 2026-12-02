@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS: Settings = {
   allowAdhoc: true,
   connectors: ['ccs', 'type2'],
   minKw: 0,
+  maxKw: null,
   radiusKm: 15,
   maxPrice: null,
 }

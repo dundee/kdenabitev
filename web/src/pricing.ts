@@ -72,7 +72,8 @@ export function ruleFor(plan: Plan, site: Site, conn: Connector, t: LocalTime): 
 }
 
 export function connAllowed(conn: Connector, s: Settings): boolean {
-  return s.connectors.includes(conn.t) && kwOf(conn) >= s.minKw
+  const kw = kwOf(conn)
+  return s.connectors.includes(conn.t) && kw >= s.minKw && (s.maxKw === null || kw <= s.maxKw)
 }
 
 export function userPlans(tariffs: Tariffs, s: Settings): Plan[] {
@@ -165,4 +166,12 @@ export function extras(r: Rule): string[] {
   if (r.minute) out.push(`+${n(r.minute)} Kč/min`)
   if (r.idle) out.push(`stání ${n(r.idle)} Kč/min${r.idleAfter ? ` po ${r.idleAfter} min` : ''}`)
   return out
+}
+
+/** Human label for a charging power range filter. */
+export function powerLabel(minKw: number, maxKw: number | null): string {
+  if (!minKw && maxKw === null) return 'Vše'
+  if (maxKw === null) return `od ${minKw} kW`
+  if (!minKw) return `do ${maxKw} kW`
+  return `${minKw}–${maxKw} kW`
 }
