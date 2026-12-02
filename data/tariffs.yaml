@@ -17,7 +17,7 @@
 #             idleAfter/idle = poplatek za blokaci po N minutách (Kč/min).
 # Roamingové karty (Shell Recharge, Plugsurfing, Škoda Powerpass…) záměrně nejsou zahrnuty.
 
-updated: "2026-11-29"
+updated: "2026-12-02"
 
 operators:
   - id: pre
@@ -402,7 +402,8 @@ plans:
     provider: Lidl
     kind: app
     source: https://www.autohled.cz/magazin/ceny-nabijeni-elektromobilu-v-cesku-2026-kompletni-prehled-vsech-operatoru/10864
-    note: Data z roku 2024, neověřeno. Nabíjení jen v otevírací době prodejny.
+    note: Nabíjení jen v otevírací době prodejny.
+    checked: "2026-12-02"
     rules:
       - { operators: [lidl], kind: AC, kwh: 7.00 }
       - { operators: [lidl], kind: DC, kwh: 10.00 }
