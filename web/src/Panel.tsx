@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { Connector, ConnType, Plan, Settings, Site, Tariffs } from './types'
+import type { Connector, ConnType, Plan, Rule, Settings, Site, Tariffs } from './types'
 import {
   connAllowed,
   daySchedule,
@@ -20,7 +20,15 @@ const CONN_LABEL: Record<ConnType, string> = {
   schuko: 'Schuko',
   other: 'jiný',
 }
-const connLabel = (c: Connector) => `${CONN_LABEL[c.t]} ${c.kw ? `${c.kw} kW` : `${c.k}`}`
+const connLabel = (c: Connector) => `${CONN_LABEL[c.t]} ${c.kw ? `${c.kw} kW` : `${c.k}, výkon neuveden`}`
+
+function KwGuess({ rule }: { rule: Rule }) {
+  return rule.kwGuess ? (
+    <span className="badge warn" title="Výkon konektoru neznáme, cena může být i nižší">
+      cena dle nejdražšího pásma
+    </span>
+  ) : null
+}
 
 function Unverified({ plan }: { plan: Plan }) {
   return plan.checked ? null : (
@@ -93,6 +101,7 @@ export function Results({
                 </div>
                 <div className="sub">
                   {r.best.plan.provider} – {r.best.plan.name} <Unverified plan={r.best.plan} />
+                  <KwGuess rule={r.best.rule} />
                   {daySchedule(r.best.plan, r.site, r.best.conn, t.day).filter((x) => x.kwh !== undefined).length >
                     1 && <span className="badge">mění se během dne</span>}
                   {ex.map((e) => (
@@ -218,6 +227,7 @@ export function Detail({
                     <tr key={p.id} className={mine ? '' : 'notmine'}>
                       <td>
                         {p.provider} – {p.name} <Unverified plan={p} />
+                        <KwGuess rule={r!} />
                         {!mine && <span className="badge">nemáte</span>}
                         {p.monthlyFee ? <span className="badge">{p.monthlyFee} Kč/měs</span> : null}
                         {extras(r!).map((e) => (

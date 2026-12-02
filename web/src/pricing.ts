@@ -1,7 +1,9 @@
 import type { Connector, LatLon, Plan, Rule, Settings, Site, Tariffs, Weekday, When } from './types'
 
-/** Assumed power when the source doesn't state it (used only for power filters and kW-tiered rules). */
+/** Assumed power when the source doesn't state it; only to order otherwise equal options. */
 const DEFAULT_KW = { AC: 11, DC: 50 }
+/** Highest plausible power of an AC connector, bounding tier guesses when the power is unknown. */
+const AC_MAX_KW = 43
 const ROAD_FACTOR = 1.3 // straight line → rough road distance
 
 // ---------------------------------------------------------------- time
@@ -55,10 +57,8 @@ function placeMatches(place: string | undefined, site: Site): boolean {
   return re.test([site.name, site.addr, site.city].filter(Boolean).join(' '))
 }
 
-export function ruleFor(plan: Plan, site: Site, conn: Connector, t: LocalTime): Rule | undefined {
-  const op = site.op
-  if (!op) return undefined
-  const kw = kwOf(conn)
+function firstRule(plan: Plan, site: Site, conn: Connector, t: LocalTime, kw: number): Rule | undefined {
+  const op = site.op!
   return plan.rules.find(
     (r) =>
       (r.operators.includes(op) || (r.operators.includes('*') && !r.except?.includes(op))) &&
@@ -71,9 +71,31 @@ export function ruleFor(plan: Plan, site: Site, conn: Connector, t: LocalTime): 
   )
 }
 
+/**
+ * The rule that prices a connector. When the connector's power is unknown and the plan's kW tiers
+ * would give different prices, the most expensive candidate is returned, marked `kwGuess`.
+ */
+export function ruleFor(plan: Plan, site: Site, conn: Connector, t: LocalTime): Rule | undefined {
+  if (!site.op) return undefined
+  if (conn.kw) return firstRule(plan, site, conn, t, conn.kw)
+  const cap = conn.k === 'AC' ? AC_MAX_KW : Infinity
+  const probes = new Set([cap === Infinity ? 1000 : cap, 1])
+  for (const r of plan.rules) for (const kw of [r.minKw, r.maxKw]) if (kw && kw <= cap) probes.add(kw)
+  const found = new Set<Rule>()
+  for (const kw of probes) {
+    const r = firstRule(plan, site, conn, t, kw)
+    if (r) found.add(r)
+  }
+  if (found.size <= 1) return found.values().next().value
+  const worst = [...found].sort((a, b) => b.kwh - a.kwh)[0]
+  return { ...worst, kwGuess: true }
+}
+
+/** Unknown power doesn't satisfy an active power filter: we can't tell whether it fits. */
 export function connAllowed(conn: Connector, s: Settings): boolean {
-  const kw = kwOf(conn)
-  return s.connectors.includes(conn.t) && kw >= s.minKw && (s.maxKw === null || kw <= s.maxKw)
+  if (!s.connectors.includes(conn.t)) return false
+  if (!s.minKw && s.maxKw === null) return true
+  return conn.kw > 0 && conn.kw >= s.minKw && (s.maxKw === null || conn.kw <= s.maxKw)
 }
 
 export function userPlans(tariffs: Tariffs, s: Settings): Plan[] {
