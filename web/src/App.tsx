@@ -12,10 +12,24 @@ const PRAGUE: LatLon = { lat: 50.0755, lon: 14.4378 }
 const DETAIL_W = 400 // keep in sync with .detailpane width in index.css
 const CHIPS_H = 56 // filter chips over the map on phones
 
+/** Fetches a JSON data file, rejecting HTTP errors and responses of an unexpected shape. */
+async function getJSON<T>(url: string, valid: (x: T) => boolean): Promise<T> {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`)
+  const x = (await r.json()) as T
+  if (!x || !valid(x)) throw new Error(`${url}: neplatný formát dat`)
+  return x
+}
+const loadStations = () =>
+  getJSON<StationsFile>('data/stations.json', (x) => Array.isArray(x.sites) && typeof x.meta === 'object')
+const loadTariffs = () =>
+  getJSON<Tariffs>('data/tariffs.json', (x) => Array.isArray(x.plans) && Array.isArray(x.operators))
+
 export default function App() {
   const [stations, setStations] = useState<StationsFile>()
   const [tariffs, setTariffs] = useState<Tariffs>()
-  const [error, setError] = useState<string>()
+  // Stations and tariffs load independently, so one failing doesn't discard the other.
+  const [errors, setErrors] = useState<{ stations?: string; tariffs?: string }>({})
   const [settings, setSettings] = useState<Settings>(loadSettings)
   const [origin, setOrigin] = useState<LatLon>(() => loadOrigin(PRAGUE))
   const [recenter, setRecenter] = useState(0)
@@ -31,14 +45,16 @@ export default function App() {
   // Sheet position before it was lifted automatically to show a detail; restored when the detail closes.
   const liftedFrom = useRef<SheetPos | null>(null)
 
-  useEffect(() => {
-    Promise.all([fetch('data/stations.json').then((r) => r.json()), fetch('data/tariffs.json').then((r) => r.json())])
-      .then(([s, t]) => {
-        setStations(s)
-        setTariffs(t)
-      })
-      .catch((e) => setError(String(e)))
-  }, [])
+  const loadData = (which: { stations?: boolean; tariffs?: boolean }) => {
+    const track = <T,>(key: 'stations' | 'tariffs', p: Promise<T>, set: (v: T) => void) => {
+      setErrors((e) => ({ ...e, [key]: undefined }))
+      p.then(set).catch((err) => setErrors((e) => ({ ...e, [key]: String(err) })))
+    }
+    if (which.stations) track('stations', loadStations(), setStations)
+    if (which.tariffs) track('tariffs', loadTariffs(), setTariffs)
+  }
+  useEffect(() => loadData({ stations: true, tariffs: true }), [])
+  const error = errors.stations ?? errors.tariffs
 
   // Keep "now" fresh so time-of-day prices switch over without reload.
   useEffect(() => {
@@ -181,7 +197,17 @@ export default function App() {
           </div>
         </header>
         {wide && iosTip}
-        {error && <p className="note">Nepodařilo se načíst data: {error}</p>}
+        {error && (
+          <p className="note">
+            {errors.stations ? 'Nepodařilo se načíst nabíječky' : 'Nepodařilo se načíst ceníky'}: {error}{' '}
+            <button
+              className="linkbtn"
+              onClick={() => loadData({ stations: !!errors.stations, tariffs: !!errors.tariffs })}
+            >
+              Zkusit znovu
+            </button>
+          </p>
+        )}
         {!stations || !tariffs ? (
           !error && <p className="empty">Načítám nabíječky…</p>
         ) : (
