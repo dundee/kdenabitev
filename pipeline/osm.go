@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -63,7 +64,8 @@ var socketKeys = map[string]string{
 	"schuko":                 "schuko",
 }
 
-var kwRe = regexp.MustCompile(`([\d.,]+)\s*(kW|W)?`)
+// One value of socket:*:output, optionally prefixed with a socket count ("2 x 22 kW").
+var kwRe = regexp.MustCompile(`(?i)^(?:\d+\s*[x×]\s*)?([\d.,]+)\s*(kw|w|a|v)?$`)
 
 func parseOSM(path string) ([]*Site, error) {
 	data, err := os.ReadFile(path)
@@ -138,16 +140,31 @@ func hasCarConnector(cs []Connector) bool {
 	return false
 }
 
+// parseKW reads an OSM socket:*:output value. Lists ("75 kW;150 kW") yield their maximum; a bare
+// number is taken as kW, amps are converted assuming three-phase 400 V, and anything else (volts,
+// "yes") is unknown (0).
 func parseKW(s string) float64 {
-	m := kwRe.FindStringSubmatch(s)
-	if m == nil {
-		return 0
+	best := 0.0
+	for _, part := range strings.Split(s, ";") {
+		m := kwRe.FindStringSubmatch(strings.TrimSpace(part))
+		if m == nil {
+			continue
+		}
+		v, err := strconv.ParseFloat(strings.ReplaceAll(m[1], ",", "."), 64)
+		if err != nil {
+			continue
+		}
+		switch strings.ToLower(m[2]) {
+		case "w":
+			v /= 1000
+		case "a":
+			v = math.Round(v * 400 * math.Sqrt(3) / 1000)
+		case "v":
+			v = 0
+		}
+		best = math.Max(best, v)
 	}
-	v, _ := strconv.ParseFloat(strings.ReplaceAll(m[1], ",", "."), 64)
-	if m[2] == "W" {
-		v /= 1000
-	}
-	return v
+	return best
 }
 
 func first(vals ...string) string {
