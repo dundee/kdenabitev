@@ -1,7 +1,9 @@
 package main
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -98,11 +100,27 @@ func finalize(sites []*Site) {
 			s.Conns = append(s.Conns, Connector{Type: k.t, Kind: k.k, KW: k.kw, Count: n, Cable: k.cable})
 			s.MaxKW = math.Max(s.MaxKW, k.kw)
 		}
-		sort.Slice(s.Conns, func(i, j int) bool { return s.Conns[i].KW > s.Conns[j].KW })
+		// Complete key: agg is a map, so ties would otherwise come out in random order between runs.
+		slices.SortFunc(s.Conns, func(a, b Connector) int {
+			return cmp.Or(
+				cmp.Compare(b.KW, a.KW),
+				cmp.Compare(a.Kind, b.Kind),
+				cmp.Compare(a.Type, b.Type),
+				cmp.Compare(boolInt(a.Cable), boolInt(b.Cable)),
+				cmp.Compare(b.Count, a.Count),
+			)
+		})
 		s.Lat = round(s.Lat, 6)
 		s.Lon = round(s.Lon, 6)
 	}
 	sort.Slice(sites, func(i, j int) bool { return sites[i].ID < sites[j].ID })
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func distM(lat1, lon1, lat2, lon2 float64) float64 {
