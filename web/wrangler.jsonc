@@ -2,7 +2,7 @@
 // Build a deploy dělá Cloudflare z GitHubu (Workers Builds), viz README.
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "kdenabit",
+	"name": "kdenabitev",
 	"compatibility_date": "2026-11-29",
 	"assets": {
 		"directory": "./dist",
