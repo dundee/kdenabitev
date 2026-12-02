@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Settings } from './types'
 import { fmtKwh, powerLabel } from './pricing'
-import { PowerRange } from './PowerRange'
+import { TickSlider } from './TickSlider'
 
 /** Value for <input type="datetime-local"> in the browser's local time. */
 const toInput = (d: Date) => {
@@ -41,49 +41,60 @@ function WhenControl({ when, setWhen, now }: FilterProps) {
   )
 }
 
+/** Power range: ticks spread evenly, the last one (400) means "no upper limit". */
+const POWER_TICKS = [0, 50, 100, 150, 300, 400]
+const POWER_MAX = POWER_TICKS[POWER_TICKS.length - 1]
+
 function PowerControl({ s, set }: FilterProps) {
   return (
     <>
-      <PowerRange minKw={s.minKw} maxKw={s.maxKw} onChange={(minKw, maxKw) => set({ minKw, maxKw })} />
+      <TickSlider
+        ticks={POWER_TICKS}
+        tickLabel={(v) => (v === POWER_MAX ? '∞' : String(v))}
+        round={(v) => (v < 50 ? Math.round(v) : Math.round(v / 5) * 5)}
+        lo={s.minKw}
+        hi={s.maxKw ?? POWER_MAX}
+        onChange={(lo, hi) => set({ minKw: lo, maxKw: hi >= POWER_MAX ? null : hi })}
+        label="Výkon"
+      />
       <span className="prange-value">{powerLabel(s.minKw, s.maxKw)}</span>
     </>
   )
 }
 
+const RADIUS_TICKS = [2, 5, 10, 15, 30, 50, 100, 150, 200, 300]
+
 function RadiusControl({ s, set }: FilterProps) {
   return (
     <>
-      <input
-        type="range"
-        min={2}
-        max={300}
-        value={s.radiusKm}
-        onChange={(e) => set({ radiusKm: Number(e.target.value) })}
+      <TickSlider
+        ticks={RADIUS_TICKS}
+        round={(v) => (v < 30 ? Math.round(v) : v < 100 ? Math.round(v / 5) * 5 : Math.round(v / 10) * 10)}
+        hi={s.radiusKm}
+        onChange={(_, hi) => set({ radiusKm: hi })}
+        label="Okruh"
       />
-      <span>{s.radiusKm} km</span>
+      <span className="prange-value">{s.radiusKm} km</span>
     </>
   )
 }
 
-/** Max price slider; the right end means no limit. */
-const PRICE_MIN = 5
-const PRICE_MAX = 25
+/** Max price: the last tick (25) means "no limit". */
+const PRICE_TICKS = [5, 10, 15, 20, 25]
+const PRICE_MAX = PRICE_TICKS[PRICE_TICKS.length - 1]
 
 function PriceControl({ s, set }: FilterProps) {
   return (
     <>
-      <input
-        type="range"
-        min={PRICE_MIN}
-        max={PRICE_MAX}
-        step={0.5}
-        value={s.maxPrice ?? PRICE_MAX}
-        onChange={(e) => {
-          const v = Number(e.target.value)
-          set({ maxPrice: v >= PRICE_MAX ? null : v })
-        }}
+      <TickSlider
+        ticks={PRICE_TICKS}
+        tickLabel={(v) => (v === PRICE_MAX ? '∞' : String(v))}
+        round={(v) => Math.round(v * 2) / 2}
+        hi={s.maxPrice ?? PRICE_MAX}
+        onChange={(_, hi) => set({ maxPrice: hi >= PRICE_MAX ? null : hi })}
+        label="Maximální cena"
       />
-      <span>{s.maxPrice === null ? 'bez limitu' : `do ${fmtKwh(s.maxPrice)} Kč/kWh`}</span>
+      <span className="prange-value">{s.maxPrice === null ? 'bez limitu' : `do ${fmtKwh(s.maxPrice)} Kč`}</span>
     </>
   )
 }
