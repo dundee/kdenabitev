@@ -23,7 +23,8 @@ export default defineConfig({
         scope: './',
         display: 'standalone',
         orientation: 'portrait',
-        theme_color: '#16a34a',
+        // Overridden at runtime by the theme-color meta tags in index.html (light/dark).
+        theme_color: '#ffffff',
         background_color: '#ffffff',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
