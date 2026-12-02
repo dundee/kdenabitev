@@ -197,11 +197,11 @@ func applyTesla(t *Tariffs, snap *TeslaSnapshot, sites []*Site) {
 				continue
 			}
 			for _, w := range pr.Windows {
-				r := Rule{Operators: []string{"tesla"}, Sites: []string{id}, KWh: w.KWh, Idle: pr.Congestion,
+				r := Rule{Operators: []string{"tesla"}, Sites: []string{id}, KWh: ptr(w.KWh), Idle: pr.Congestion,
 					When: &When{Hours: w.Hours, Days: w.Days}}
 				rules = append(rules, r)
 			}
-			rules = append(rules, Rule{Operators: []string{"tesla"}, Sites: []string{id}, KWh: pr.Base, Idle: pr.Congestion})
+			rules = append(rules, Rule{Operators: []string{"tesla"}, Sites: []string{id}, KWh: ptr(pr.Base), Idle: pr.Congestion})
 		}
 		p.Rules = append(rules, p.Rules...)
 		p.Checked = snap.Fetched
@@ -225,3 +225,5 @@ func contains(list []string, v string) bool {
 	}
 	return false
 }
+
+func ptr[T any](v T) *T { return &v }

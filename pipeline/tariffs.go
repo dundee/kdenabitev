@@ -2,8 +2,10 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -54,7 +56,7 @@ type Rule struct {
 	Kind      string   `yaml:"kind,omitempty" json:"kind,omitempty"` // AC | DC | "" (both)
 	MinKW     float64  `yaml:"minKw,omitempty" json:"minKw,omitempty"`
 	MaxKW     float64  `yaml:"maxKw,omitempty" json:"maxKw,omitempty"`
-	KWh       float64  `yaml:"kwh,omitempty" json:"kwh,omitempty"`             // CZK per kWh
+	KWh       *float64 `yaml:"kwh" json:"kwh"`                                 // CZK per kWh; required, 0 = free
 	Minute    float64  `yaml:"minute,omitempty" json:"minute,omitempty"`       // CZK per minute of charging
 	Session   float64  `yaml:"session,omitempty" json:"session,omitempty"`     // CZK per session
 	IdleAfter float64  `yaml:"idleAfter,omitempty" json:"idleAfter,omitempty"` // blocking fee starts after N minutes
@@ -68,7 +70,8 @@ type When struct {
 }
 
 var (
-	hoursRe  = regexp.MustCompile(`^([01]?\d|2[0-4]):[0-5]\d-([01]?\d|2[0-4]):[0-5]\d$`)
+	clockRe  = `(?:[01]?\d|2[0-3]):[0-5]\d|24:00`
+	hoursRe  = regexp.MustCompile(`^(` + clockRe + `)-(` + clockRe + `)$`)
 	weekdays = map[string]bool{"mo": true, "tu": true, "we": true, "th": true, "fr": true, "sa": true, "su": true}
 )
 
@@ -102,6 +105,9 @@ func loadTariffs(path string) (*Tariffs, error) {
 	}
 	plans := map[string]bool{}
 	for _, p := range t.Plans {
+		if p.ID == "" || p.Name == "" || p.Provider == "" {
+			return nil, fmt.Errorf("tariffs: plan %q: id, name and provider are required", p.ID)
+		}
 		if plans[p.ID] {
 			return nil, fmt.Errorf("tariffs: duplicate plan %q", p.ID)
 		}
@@ -109,36 +115,84 @@ func loadTariffs(path string) (*Tariffs, error) {
 		if !planKinds[p.Kind] {
 			return nil, fmt.Errorf("tariffs: plan %s: unknown kind %q", p.ID, p.Kind)
 		}
-		for _, r := range p.Rules {
-			for _, id := range append(r.Operators, r.Except...) {
-				if !ops[id] {
-					return nil, fmt.Errorf("tariffs: plan %s references unknown operator %q", p.ID, id)
-				}
-			}
-			if w := r.When; w != nil {
-				if w.Hours != "" && !hoursRe.MatchString(w.Hours) {
-					return nil, fmt.Errorf("tariffs: plan %s: bad hours %q (want HH:MM-HH:MM)", p.ID, w.Hours)
-				}
-				for _, d := range w.Days {
-					if !weekdays[d] {
-						return nil, fmt.Errorf("tariffs: plan %s: bad day %q", p.ID, d)
-					}
-				}
-			}
-			if r.Place != "" {
-				if _, err := regexp.Compile("(?i)" + r.Place); err != nil {
-					return nil, fmt.Errorf("tariffs: plan %s: bad place regexp: %w", p.ID, err)
-				}
-			}
-			if r.KWh <= 0 {
-				return nil, fmt.Errorf("tariffs: plan %s: rule without kwh price", p.ID)
-			}
-			if r.Kind != "" && r.Kind != "AC" && r.Kind != "DC" {
-				return nil, fmt.Errorf("tariffs: plan %s: kind must be AC/DC, got %q", p.ID, r.Kind)
+		if err := checkFee("monthlyFee", p.MonthlyFee); err != nil {
+			return nil, fmt.Errorf("tariffs: plan %s: %w", p.ID, err)
+		}
+		if len(p.Rules) == 0 && p.TeslaPricebook == "" {
+			return nil, fmt.Errorf("tariffs: plan %s has no rules", p.ID)
+		}
+		for i, r := range p.Rules {
+			if err := validateRule(r, ops); err != nil {
+				return nil, fmt.Errorf("tariffs: plan %s, rule %d: %w", p.ID, i+1, err)
 			}
 		}
 	}
 	return &t, nil
+}
+
+func validateRule(r Rule, ops map[string]bool) error {
+	if len(r.Operators) == 0 {
+		return fmt.Errorf("no operators")
+	}
+	for _, id := range append(r.Operators, r.Except...) {
+		if !ops[id] {
+			return fmt.Errorf("unknown operator %q", id)
+		}
+	}
+	if w := r.When; w != nil {
+		if w.Hours != "" {
+			m := hoursRe.FindStringSubmatch(w.Hours)
+			if m == nil {
+				return fmt.Errorf("bad hours %q (want HH:MM-HH:MM, 00:00–24:00)", w.Hours)
+			}
+			if clockMin(m[1]) == clockMin(m[2]) {
+				return fmt.Errorf("empty hours window %q", w.Hours)
+			}
+		}
+		for _, d := range w.Days {
+			if !weekdays[d] {
+				return fmt.Errorf("bad day %q", d)
+			}
+		}
+	}
+	if r.Place != "" {
+		if _, err := regexp.Compile("(?i)" + r.Place); err != nil {
+			return fmt.Errorf("bad place regexp: %w", err)
+		}
+	}
+	if r.Kind != "" && r.Kind != "AC" && r.Kind != "DC" {
+		return fmt.Errorf("kind must be AC/DC, got %q", r.Kind)
+	}
+	if r.KWh == nil {
+		return fmt.Errorf("missing kwh price")
+	}
+	for _, f := range []struct {
+		name string
+		v    float64
+	}{{"kwh", *r.KWh}, {"minKw", r.MinKW}, {"maxKw", r.MaxKW}, {"minute", r.Minute}, {"session", r.Session}, {"idleAfter", r.IdleAfter}, {"idle", r.Idle}} {
+		if err := checkFee(f.name, f.v); err != nil {
+			return err
+		}
+	}
+	if r.MinKW > 0 && r.MaxKW > 0 && r.MinKW > r.MaxKW {
+		return fmt.Errorf("minKw %v > maxKw %v", r.MinKW, r.MaxKW)
+	}
+	return nil
+}
+
+// checkFee rejects negative and non-finite amounts.
+func checkFee(name string, v float64) error {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return fmt.Errorf("%s must be a finite non-negative number, got %v", name, v)
+	}
+	return nil
+}
+
+func clockMin(hhmm string) int {
+	h, m, _ := strings.Cut(hhmm, ":")
+	hi, _ := strconv.Atoi(h)
+	mi, _ := strconv.Atoi(m)
+	return (hi*60 + mi) % 1440
 }
 
 // resolveOperator maps raw operator identifiers to a tariff operator id ("" if none matches).
