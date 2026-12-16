@@ -289,13 +289,17 @@ export function SettingsView({
   s,
   set,
   tariffs,
+  tariffsError,
+  onRetryTariffs,
 }: {
   s: Settings
   set: (p: Partial<Settings>) => void
-  tariffs: Tariffs
+  tariffs?: Tariffs
+  tariffsError?: string
+  onRetryTariffs?: () => void
 }) {
   const byProvider = new Map<string, Plan[]>()
-  for (const p of tariffs.plans) {
+  for (const p of tariffs?.plans ?? []) {
     if (p.kind === 'adhoc') continue
     byProvider.set(p.provider, [...(byProvider.get(p.provider) ?? []), p])
   }
@@ -325,27 +329,42 @@ export function SettingsView({
           <input type="checkbox" checked={s.allowAdhoc} onChange={(e) => set({ allowAdhoc: e.target.checked })} />
           Počítat i s platbou bez registrace (karta / web na místě)
         </label>
-        {[...byProvider].map(([provider, plans]) => (
-          <div key={provider} className="provider">
-            <div className="pname">{provider}</div>
-            {plans.map((p) => (
-              <label key={p.id} className="check top">
-                <input
-                  type="checkbox"
-                  checked={s.plans.includes(p.id)}
-                  onChange={(e) => toggle(p.id, e.target.checked)}
-                />
-                <span>
-                  {p.name}
-                  {p.monthlyFee ? <span className="badge">{p.monthlyFee} Kč/měs</span> : null}
-                  <Unverified plan={p} />
-                  {p.requires && <span className="req">podmínka: {p.requires}</span>}
-                </span>
-              </label>
+        {tariffsError ? (
+          <p className="note">
+            Nepodařilo se načíst ceníky: {tariffsError}{' '}
+            {onRetryTariffs && (
+              <button className="linkbtn" onClick={onRetryTariffs}>
+                Zkusit znovu
+              </button>
+            )}
+          </p>
+        ) : !tariffs ? (
+          <p className="muted small">Načítám seznam registrací a tarifů…</p>
+        ) : (
+          <>
+            {[...byProvider].map(([provider, plans]) => (
+              <div key={provider} className="provider">
+                <div className="pname">{provider}</div>
+                {plans.map((p) => (
+                  <label key={p.id} className="check top">
+                    <input
+                      type="checkbox"
+                      checked={s.plans.includes(p.id)}
+                      onChange={(e) => toggle(p.id, e.target.checked)}
+                    />
+                    <span>
+                      {p.name}
+                      {p.monthlyFee ? <span className="badge">{p.monthlyFee} Kč/měs</span> : null}
+                      <Unverified plan={p} />
+                      {p.requires && <span className="req">podmínka: {p.requires}</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
             ))}
-          </div>
-        ))}
-        <p className="muted small">Roamingové karty záměrně nezahrnujeme. Tarify aktualizovány {tariffs.updated}.</p>
+            <p className="muted small">Roamingové karty záměrně nezahrnujeme. Tarify aktualizovány {tariffs.updated}.</p>
+          </>
+        )}
       </Section>
     </div>
   )

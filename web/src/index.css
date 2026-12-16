@@ -122,6 +122,27 @@ input[type='range'] { width: 120px; }
 
 .settings { padding: 0 16px 12px; }
 .settingspane .settings { padding: 0; }
+.settingspane.first .detail { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.settingspane.first .dhead { padding: 12px 16px; border-bottom: 1px solid var(--line); flex: none; align-items: center; }
+.settingspane.first .back { display: none; }
+.settingspane.first .close { display: inline-flex; align-items: center; justify-content: center; }
+.settingspane.first .settings-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px; }
+.settingspane.first .settings-scroll .tip { margin-top: 0; }
+.settings-foot { flex: none; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
+.primarybtn { width: 100%; min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-weight: 600; cursor: pointer; }
+.primarybtn:hover { background: #1d4ed8; }
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@media (min-width: 761px) {
+  .settingspane.first {
+    position: fixed; inset: 0; left: 0; width: auto; z-index: 6;
+    display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: rgb(0 0 0 / 0.45); border-right: 0; box-shadow: none; animation: fadein 0.18s ease-out;
+  }
+  .settingspane.first .detail {
+    width: min(520px, 100%); height: auto; max-height: min(88vh, 760px);
+    border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+  }
+}
 .footlinks { margin-top: 6px; }
 .listhead { padding: 10px 16px 6px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .settings select { width: 100%; }
@@ -223,7 +244,8 @@ input[type='range'] { width: 120px; }
   }
   /* Settings cover the whole screen on phones. */
   .settingspane { top: 0; height: auto; border-radius: 0; z-index: 6; box-shadow: none; padding-top: env(safe-area-inset-top); }
-  .settingspane .detail { padding-top: 12px; }
+  .settingspane:not(.first) .detail { padding-top: 12px; }
+  .settingspane.first .mobile-install { padding: 0 0 12px; }
   .listhead { padding: 0 12px 0 16px; min-height: 38px; }
   .sheetbtn {
     flex: none; min-height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line);

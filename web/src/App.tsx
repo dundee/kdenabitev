@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { LatLon, Settings, StationsFile, Tariffs } from './types'
-import { loadSettings, saveSettings } from './settings'
+import { isFirstRun, loadSettings, markOnboarded, saveSettings } from './settings'
 import { localTime, rankSites } from './pricing'
 import { MapView, type Insets } from './MapView'
 import { Detail, Results, SettingsView } from './Panel'
@@ -31,11 +31,13 @@ export default function App() {
   // Stations and tariffs load independently, so one failing doesn't discard the other.
   const [errors, setErrors] = useState<{ stations?: string; tariffs?: string }>({})
   const [settings, setSettings] = useState<Settings>(loadSettings)
+  const [firstRun, setFirstRun] = useState(isFirstRun)
+  const settingsDirty = useRef(false)
   const [origin, setOrigin] = useState<LatLon>(() => loadOrigin(PRAGUE))
   const [recenter, setRecenter] = useState(0)
   const [selectedId, setSelectedId] = useState<string>()
-  // Settings open by themselves on the first run, until the user picks some cards.
-  const [settingsOpen, setSettingsOpen] = useState(() => !loadSettings().plans.length)
+  // On the very first visit ever, show the config page first so the user can set up connectors and cards.
+  const [settingsOpen, setSettingsOpen] = useState(firstRun)
   const [when, setWhen] = useState<Date | null>(null) // null = now
   const [now, setNow] = useState(() => new Date())
   const [iosHelp, setIosHelp] = useState(false)
@@ -62,16 +64,24 @@ export default function App() {
     return () => clearInterval(id)
   }, [])
 
-  useEffect(() => saveSettings(settings), [settings])
+  useEffect(() => {
+    if (settingsDirty.current) saveSettings(settings)
+  }, [settings])
   useEffect(() => saveOrigin(origin), [origin])
+
+  const finishFirstRun = () => {
+    markOnboarded()
+    setFirstRun(false)
+  }
 
   // An open overlay (station detail or settings) gets its own history entry, so the system back
   // gesture (Android) closes it instead of leaving the app.
   useEffect(() => {
-    if (settingsOpen) history.pushState({ kdenabit: 'overlay' }, '')
+    if (settingsOpen && history.state?.kdenabit !== 'overlay') history.pushState({ kdenabit: 'overlay' }, '')
     const onPop = () => {
       setSelectedId(undefined)
       setSettingsOpen(false)
+      finishFirstRun()
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -79,10 +89,11 @@ export default function App() {
   }, [])
   const closeOverlay = () => {
     if (history.state?.kdenabit === 'overlay')
-      history.back() // popstate clears both
+      history.back() // popstate clears both and finishes onboarding
     else {
       setSelectedId(undefined)
       setSettingsOpen(false)
+      finishFirstRun()
     }
   }
   const pushOverlay = () => {
@@ -100,7 +111,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }))
+  const set = (p: Partial<Settings>) => {
+    settingsDirty.current = true
+    setSettings((s) => ({ ...s, ...p }))
+  }
   const t = useMemo(() => localTime(when ?? now), [when, now])
 
   const ranked = useMemo(
@@ -119,14 +133,16 @@ export default function App() {
     )
 
   useEffect(() => {
+    if (firstRun) return
     shouldAutoLocate().then((ok) => ok && locate(true))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [firstRun])
 
   // On phones, a selected station needs room: lift a collapsed sheet to half height.
   const select = (id: string | undefined) => {
     if (id) pushOverlay()
     setSettingsOpen(false)
+    if (firstRun) finishFirstRun()
     setSelectedId(id)
     if (id && !wide && sheet.pos === 'hidden') {
       liftedFrom.current = sheet.pos
@@ -149,7 +165,7 @@ export default function App() {
   // its attribution stays visible; anything the sheet covers beyond that counts as inset.
   const mapBottom = SHEET_HIDDEN
   const insets: Insets = wide
-    ? { top: 0, right: 0, bottom: 0, left: selected || settingsOpen ? DETAIL_W : 0 }
+    ? { top: 0, right: 0, bottom: 0, left: selected || (settingsOpen && !firstRun) ? DETAIL_W : 0 }
     : { top: CHIPS_H, right: 0, bottom: Math.max(0, sheet.restingHeight - mapBottom), left: 0 }
 
   const filterProps = { s: settings, set, when, setWhen, now }
@@ -252,21 +268,50 @@ export default function App() {
           <Detail key={selected.id} site={selected} tariffs={tariffs} s={settings} t={t} onClose={closeOverlay} />
         </section>
       )}
-      {settingsOpen && tariffs && (
-        <section className="detailpane settingspane">
+      {settingsOpen && (
+        <section
+          className={`detailpane settingspane ${firstRun ? 'first' : ''}`}
+          role={firstRun ? 'dialog' : undefined}
+          aria-modal={firstRun || undefined}
+          aria-labelledby="settings-title"
+          onClick={(e) => {
+            if (firstRun && e.target === e.currentTarget) closeOverlay()
+          }}
+        >
           <div className="detail">
             <div className="dhead">
               <button className="back" onClick={closeOverlay} title="Zpět" aria-label="Zpět">
                 ←
               </button>
-              <h2>Moje karty a nastavení</h2>
+              <h2 id="settings-title">{firstRun ? 'Vítejte v Kde nabít' : 'Moje karty a nastavení'}</h2>
               <button className="close" onClick={closeOverlay} title="Zavřít" aria-label="Zavřít">
                 ✕
               </button>
             </div>
-            {!wide && installButton && <div className="mobile-install">{installButton}</div>}
-            {!wide && iosTip}
-            <SettingsView s={settings} set={set} tariffs={tariffs} />
+            <div className="settings-scroll">
+              {firstRun && (
+                <p className="tip">
+                  Vyberte konektory vašeho auta a čipy nebo registrace, které máte. Podle nich vám ukážeme ceny
+                  nabíjení. Vše můžete kdykoli upravit přes ⚙️.
+                </p>
+              )}
+              {!wide && installButton && <div className="mobile-install">{installButton}</div>}
+              {!wide && iosTip}
+              <SettingsView
+                s={settings}
+                set={set}
+                tariffs={tariffs}
+                tariffsError={errors.tariffs}
+                onRetryTariffs={() => loadData({ tariffs: true })}
+              />
+            </div>
+            {firstRun && (
+              <div className="settings-foot">
+                <button className="primarybtn" onClick={closeOverlay}>
+                  Hotovo – zobrazit mapu
+                </button>
+              </div>
+            )}
           </div>
         </section>
       )}
