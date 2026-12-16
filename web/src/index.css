@@ -122,7 +122,7 @@ input[type='range'] { width: 120px; }
 
 .settings { padding: 0 16px 12px; }
 .settingspane .settings { padding: 0; }
-.settingspane.first .detail { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.settingspane.first .detail { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: #fff; }
 .settingspane.first .dhead { padding: 12px 16px; border-bottom: 1px solid var(--line); flex: none; align-items: center; }
 .settingspane.first .back { display: none; }
 .settingspane.first .close { display: inline-flex; align-items: center; justify-content: center; }
