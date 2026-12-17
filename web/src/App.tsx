@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { LatLon, Settings, StationsFile, Tariffs } from './types'
 import { isFirstRun, loadSettings, markOnboarded, saveSettings } from './settings'
-import { localTime, rankSites } from './pricing'
+import { haversineKm, localTime, rankSites } from './pricing'
 import { MapView, type Insets } from './MapView'
 import { Detail, Results, SettingsView } from './Panel'
 import { FilterChips, Filters } from './Filters'
@@ -11,6 +11,8 @@ import { SHEET_HIDDEN, useSheet, useWide, type SheetPos } from './hooks'
 const PRAGUE: LatLon = { lat: 50.0755, lon: 14.4378 }
 const DETAIL_W = 400 // keep in sync with .detailpane width in index.css
 const CHIPS_H = 56 // filter chips over the map on phones
+/** While following, ignore position updates closer than this to the last one (GPS jitter), in km. */
+const FOLLOW_MIN_MOVE_KM = 0.03
 
 /** Fetches a JSON data file, rejecting HTTP errors and responses of an unexpected shape. */
 async function getJSON<T>(url: string, valid: (x: T) => boolean): Promise<T> {
@@ -35,6 +37,9 @@ export default function App() {
   const settingsDirty = useRef(false)
   const [origin, setOrigin] = useState<LatLon>(() => loadOrigin(PRAGUE))
   const [recenter, setRecenter] = useState(0)
+  // Following the user's position: the origin and the map move along as they drive, until they
+  // move the map or the origin themselves.
+  const [following, setFollowing] = useState(false)
   const [selectedId, setSelectedId] = useState<string>()
   // On the very first visit ever, show the config page first so the user can set up connectors and cards.
   const [settingsOpen, setSettingsOpen] = useState(firstRun)
@@ -122,15 +127,42 @@ export default function App() {
     [stations, tariffs, settings, origin, t],
   )
 
-  const locate = (quiet = false) =>
-    navigator.geolocation?.getCurrentPosition(
+  // A quick (possibly cached) fix first, then precise updates from the watch below.
+  const locate = (quiet = false) => {
+    if (!navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(
       (p) => {
         setOrigin({ lat: p.coords.latitude, lon: p.coords.longitude })
         setRecenter((n) => n + 1)
+        setFollowing(true)
       },
       () => quiet || alert('Polohu se nepodařilo zjistit.'),
       { enableHighAccuracy: false, timeout: 15_000, maximumAge: 5 * 60_000 },
     )
+  }
+
+  useEffect(() => {
+    if (!following) return
+    let last: LatLon | undefined
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        const pos = { lat: p.coords.latitude, lon: p.coords.longitude }
+        if (last && haversineKm(last, pos) < FOLLOW_MIN_MOVE_KM) return
+        last = pos
+        setOrigin(pos)
+      },
+      // Lost signal (tunnel) and timeouts are transient; only a revoked permission ends following.
+      (err) => err.code === err.PERMISSION_DENIED && setFollowing(false),
+      { enableHighAccuracy: true, timeout: 30_000, maximumAge: 10_000 },
+    )
+    return () => navigator.geolocation.clearWatch(id)
+  }, [following])
+
+  // The user picked the origin by hand: stop overwriting it with their position.
+  const pickOrigin = (p: LatLon) => {
+    setFollowing(false)
+    setOrigin(p)
+  }
 
   useEffect(() => {
     if (firstRun) return
@@ -195,7 +227,13 @@ export default function App() {
     >
       {!wide && <FilterChips {...filterProps} onSettings={openSettings} />}
       {!wide && (
-        <button className="locatebtn" onClick={() => locate()} title="Moje poloha" aria-label="Moje poloha">
+        <button
+          className={`locatebtn ${following ? 'on' : ''}`}
+          onClick={() => locate()}
+          title={following ? 'Mapa sleduje vaši polohu' : 'Moje poloha'}
+          aria-label="Moje poloha"
+          aria-pressed={following}
+        >
           📍
         </button>
       )}
@@ -204,7 +242,12 @@ export default function App() {
           <h1>⚡ Kde nabít</h1>
           <div className="hbtns">
             {installButton}
-            <button onClick={() => locate()} title="Použít moji polohu">
+            <button
+              className={following ? 'on' : undefined}
+              onClick={() => locate()}
+              title={following ? 'Mapa sleduje vaši polohu' : 'Použít moji polohu'}
+              aria-pressed={following}
+            >
               📍 Moje poloha
             </button>
             <button onClick={openSettings} title="Moje karty a nastavení" aria-label="Moje karty a nastavení">
@@ -322,9 +365,11 @@ export default function App() {
         radiusKm={settings.radiusKm}
         selectedId={selectedId}
         recenter={recenter}
+        following={following}
         insets={insets}
         onSelect={select}
-        onOrigin={setOrigin}
+        onOrigin={pickOrigin}
+        onPan={() => setFollowing(false)}
       />
     </div>
   )
