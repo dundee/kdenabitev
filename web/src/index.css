@@ -180,6 +180,7 @@ input[type='range'] { width: 120px; }
 
 /* ---------------------------------------------------------------- PWA / mobile */
 .hbtns { display: flex; gap: 6px; }
+.hbtns button.on { border-color: var(--accent); color: var(--accent); }
 .install-help { margin: 8px 16px; }
 .linkbtn { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; font: inherit; }
 
@@ -242,6 +243,7 @@ input[type='range'] { width: 120px; }
     background: var(--bg); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); font-size: 18px; cursor: pointer;
     transition: bottom 0.25s ease;
   }
+  .locatebtn.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 1px 4px rgb(0 0 0 / 0.25); }
   /* Settings cover the whole screen on phones. */
   .settingspane { top: 0; height: auto; border-radius: 0; z-index: 6; box-shadow: none; padding-top: env(safe-area-inset-top); }
   .settingspane:not(.first) .detail { padding-top: 12px; }

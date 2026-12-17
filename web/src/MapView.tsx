@@ -34,9 +34,11 @@ interface Props {
   radiusKm: number
   selectedId?: string
   recenter: number // bump to fly to origin
+  following: boolean // keep the origin (the user's position) in view as it moves
   insets: Insets // parts of the map covered by panels (detail pane, bottom sheet, filter chips)
   onSelect: (id: string) => void
   onOrigin: (p: LatLon) => void
+  onPan: () => void // the user dragged the map
 }
 
 /**
@@ -139,7 +141,19 @@ function hasWebGL2(): boolean {
   }
 }
 
-export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter, insets, onSelect, onOrigin }: Props) {
+export function MapView({
+  sites,
+  ranked,
+  origin,
+  radiusKm,
+  selectedId,
+  recenter,
+  following,
+  insets,
+  onSelect,
+  onOrigin,
+  onPan,
+}: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<MLMap | null>(null)
   const [loaded, setLoaded] = useState(false)
@@ -147,9 +161,9 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
   const [failure, setFailure] = useState<'webgl' | 'style' | undefined>(() => (hasWebGL2() ? undefined : 'webgl'))
   const [attempt, setAttempt] = useState(0) // bump to rebuild the map after a failure
   const originMarker = useRef<Marker | null>(null)
-  const cb = useRef({ onSelect, onOrigin })
+  const cb = useRef({ onSelect, onOrigin, onPan })
   useEffect(() => {
-    cb.current = { onSelect, onOrigin }
+    cb.current = { onSelect, onOrigin, onPan }
   })
 
   useEffect(() => {
@@ -178,6 +192,8 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
       setFailure('style')
     })
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    // Only user gestures fire dragstart, so this ends following without reacting to our own easeTo.
+    m.on('dragstart', () => cb.current.onPan())
 
     originMarker.current = new Marker({ color: '#2563eb', draggable: true })
       .setLngLat([origin.lon, origin.lat])
@@ -328,6 +344,12 @@ export function MapView({ sites, ranked, origin, radiusKm, selectedId, recenter,
   useEffect(() => {
     originMarker.current?.setLngLat([origin.lon, origin.lat])
   }, [origin])
+
+  // Follow the user's position, keeping their zoom. An open station detail keeps the camera on the station.
+  useEffect(() => {
+    if (following && !selectedId) map.current?.easeTo({ center: [origin.lon, origin.lat], padding: insets, duration: 800 })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [following, origin])
 
   // Recenter on request (geolocation).
   useEffect(() => {
